@@ -3465,6 +3465,16 @@
 		)
 		(uuid "926e88af-219d-4544-90c1-f002a0978342")
 	)
+	(text "+3.3V"
+		(exclude_from_sim no)
+		(at 148.59 168.148 0)
+		(effects
+			(font
+				(size 1.524 1.524)
+			)
+		)
+		(uuid "9f18cf65-7c08-4aa9-8307-bbe90db784ca")
+	)
 	(text "TMS"
 		(exclude_from_sim no)
 		(at 147.828 170.688 0)
@@ -3697,6 +3707,10 @@
 	(no_connect
 		(at 92.71 81.28)
 		(uuid "504e1647-d18e-4814-b687-582545cb6b1f")
+	)
+	(no_connect
+		(at 153.67 168.91)
+		(uuid "5af6ce9d-b1dd-4cdd-9677-fe3ee9a61965")
 	)
 	(no_connect
 		(at 92.71 78.74)
@@ -4208,16 +4222,6 @@
 	)
 	(wire
 		(pts
-			(xy 147.32 162.56) (xy 147.32 168.91)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "874ec910-abca-4f31-a3d8-ffc09334cdf0")
-	)
-	(wire
-		(pts
 			(xy 92.71 59.69) (xy 97.79 59.69)
 		)
 		(stroke
@@ -4525,16 +4529,6 @@
 			(type default)
 		)
 		(uuid "ed309494-0ca7-4dd3-81e6-3b9f32350892")
-	)
-	(wire
-		(pts
-			(xy 147.32 168.91) (xy 153.67 168.91)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ed37aeb1-f8c6-460f-bff0-9bf2d63edaa9")
 	)
 	(wire
 		(pts
@@ -5114,84 +5108,6 @@
 			(project "ESP32-Mezz-Audio"
 				(path "/06073c66-4a67-47e2-85c7-be564ce6c85a"
 					(reference "#PWR0125")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+3.3V")
-		(at 147.32 162.56 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "10429ea7-a307-4fe2-ae0d-c4c3d27ddcfa")
-		(property "Reference" "#PWR069"
-			(at 147.32 166.37 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "+3.3V"
-			(at 147.32 157.48 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 147.32 162.56 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 147.32 162.56 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
-			(at 147.32 162.56 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "d2afe1f7-f701-4444-aea7-1531f6c3b5be")
-		)
-		(instances
-			(project "ESP32-Mezz-Audio"
-				(path "/06073c66-4a67-47e2-85c7-be564ce6c85a"
-					(reference "#PWR069")
 					(unit 1)
 				)
 			)

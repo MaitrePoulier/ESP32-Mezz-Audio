@@ -553,7 +553,14 @@
     "meta": {
       "version": 5
     },
-    "net_colors": {},
+    "net_colors": {
+      "+12.4V": "rgb(255, 80, 11)",
+      "+3.3V": "rgb(83, 32, 255)",
+      "+5V": "rgb(55, 224, 255)",
+      "-12.4V": "rgb(255, 238, 20)",
+      "AVDD": "rgb(255, 134, 221)",
+      "GND": "rgb(40, 255, 25)"
+    },
     "netclass_assignments": {},
     "netclass_patterns": [
       {
@@ -1025,7 +1032,7 @@
         "uuid": "06073c66-4a67-47e2-85c7-be564ce6c85a"
       }
     ],
-    "used_designators": "#PWR9-52,#PWR62-79,#PWR121-129,C1-30,C86-96,D1,J1-2,J6-7,JP1-3,JP6-13,R1-26,R81,TP1,U1-6,U8,U11,Y1-2",
+    "used_designators": "#PWR9-52,#PWR62-79,#PWR121-129,C1-30,C86-99,D1,J1-2,J6-7,JP1-3,JP6-13,R1-26,R81,TP1,U1-6,U8,U11,Y1-2",
     "variants": []
   },
   "sheets": [

@@ -365,6 +365,183 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "YV-library:CAPX10U0M6V30-00"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0.254)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "C13"
+				(at 1.524 2.286 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Value" "10uF"
+				(at 1.27 -2.54 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+				(at 0.9652 -3.81 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Cap X5R, 10uF, 6.3V, ±20%, 0402"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "LCSC" "C15525"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.524 1.524)
+					)
+				)
+			)
+			(property "PartNumber" "CL05A106MQ5NUNC"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.524 1.524)
+					)
+				)
+			)
+			(property "ki_keywords" "cap capacitor"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "C_*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "CAPX10U0M6V30-00_0_1"
+				(polyline
+					(pts
+						(xy -2.032 0.762) (xy 2.032 0.762)
+					)
+					(stroke
+						(width 0.508)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy -2.032 -0.762) (xy 2.032 -0.762)
+					)
+					(stroke
+						(width 0.508)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "CAPX10U0M6V30-00_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 2.794)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 2.794)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 		(symbol "YV-library:CAPX220NM25V0-00"
 			(pin_numbers
 				(hide yes)
@@ -503,193 +680,6 @@
 				)
 			)
 			(symbol "CAPX220NM25V0-00_1_1"
-				(pin passive line
-					(at 0 3.81 270)
-					(length 2.794)
-					(name ""
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 0 -3.81 90)
-					(length 2.794)
-					(name ""
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
-		(symbol "YV-library:CAPX47U0S16V0-00"
-			(pin_numbers
-				(hide yes)
-			)
-			(pin_names
-				(offset 0.254)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "C13"
-				(at 1.524 2.286 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left)
-				)
-			)
-			(property "Value" "47uF"
-				(at 1.27 -2.54 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify left)
-				)
-			)
-			(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
-				(at 1.016 -5.842 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" "Cap X7R, 47uF, 16V, ±10%, 1210"
-				(at -2.286 -5.588 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "LCSC" "C5440143"
-				(at -0.508 -5.588 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.524 1.524)
-					)
-				)
-			)
-			(property "PartNumber" "CS3225X7R476K160NRL"
-				(at 0.254 -5.842 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.524 1.524)
-					)
-				)
-			)
-			(property "Voltage" "16V"
-				(at 3.302 -4.572 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_keywords" "cap capacitor"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_fp_filters" "C_*"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "CAPX47U0S16V0-00_0_1"
-				(polyline
-					(pts
-						(xy -2.032 0.762) (xy 2.032 0.762)
-					)
-					(stroke
-						(width 0.508)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(polyline
-					(pts
-						(xy -2.032 -0.762) (xy 2.032 -0.762)
-					)
-					(stroke
-						(width 0.508)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-			)
-			(symbol "CAPX47U0S16V0-00_1_1"
 				(pin passive line
 					(at 0 3.81 270)
 					(length 2.794)
@@ -4365,6 +4355,12 @@
 		(uuid "45695eae-9a07-4c02-a9e9-ef0c702e1bcf")
 	)
 	(junction
+		(at 115.57 58.42)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "45bf3a28-9320-4516-bc58-c21ad246fe34")
+	)
+	(junction
 		(at 189.23 120.65)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -4449,6 +4445,12 @@
 		(uuid "7e0364fc-60c0-4118-844c-931953aa6d4b")
 	)
 	(junction
+		(at 120.65 44.45)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "8cf25bdb-872e-4605-9960-8d64838ac242")
+	)
+	(junction
 		(at 96.52 44.45)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -4521,7 +4523,7 @@
 		(uuid "c69d4db8-7bfe-41a5-957c-8e1cc98ad762")
 	)
 	(junction
-		(at 114.3 44.45)
+		(at 115.57 44.45)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "d1f3c8cd-980c-432c-8333-c65f7470ebe2")
@@ -4575,10 +4577,22 @@
 		(uuid "f4f69678-4a95-44f9-988e-d0e9076f7de2")
 	)
 	(junction
+		(at 110.49 44.45)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "f59e771c-ddf4-4153-94f3-0af7d0f76845")
+	)
+	(junction
 		(at 149.86 21.59)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "f5bd902c-eadc-49e0-8bc9-eb8b87148e1b")
+	)
+	(junction
+		(at 105.41 55.88)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "f906bd65-9170-41b4-a192-5cbcda20f686")
 	)
 	(junction
 		(at 99.06 129.54)
@@ -4812,7 +4826,7 @@
 	)
 	(wire
 		(pts
-			(xy 114.3 43.18) (xy 114.3 44.45)
+			(xy 120.65 43.18) (xy 120.65 44.45)
 		)
 		(stroke
 			(width 0)
@@ -5012,6 +5026,16 @@
 	)
 	(wire
 		(pts
+			(xy 120.65 53.34) (xy 120.65 58.42)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "25f407c5-cb6e-4d9a-8fd3-eb0289a598be")
+	)
+	(wire
+		(pts
 			(xy 111.76 129.54) (xy 99.06 129.54)
 		)
 		(stroke
@@ -5112,7 +5136,7 @@
 	)
 	(wire
 		(pts
-			(xy 114.3 45.72) (xy 114.3 44.45)
+			(xy 115.57 45.72) (xy 115.57 44.45)
 		)
 		(stroke
 			(width 0)
@@ -5312,7 +5336,7 @@
 	)
 	(wire
 		(pts
-			(xy 106.68 55.88) (xy 106.68 53.34)
+			(xy 110.49 55.88) (xy 110.49 53.34)
 		)
 		(stroke
 			(width 0)
@@ -5369,6 +5393,16 @@
 			(type default)
 		)
 		(uuid "441ef934-262a-4a1a-b786-0f1b454e8b7c")
+	)
+	(wire
+		(pts
+			(xy 105.41 53.34) (xy 105.41 55.88)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "45282538-ebe7-44a2-94a4-a528ab61b1b8")
 	)
 	(wire
 		(pts
@@ -5652,7 +5686,7 @@
 	)
 	(wire
 		(pts
-			(xy 93.98 55.88) (xy 106.68 55.88)
+			(xy 93.98 55.88) (xy 110.49 55.88)
 		)
 		(stroke
 			(width 0)
@@ -5712,7 +5746,7 @@
 	)
 	(wire
 		(pts
-			(xy 93.98 58.42) (xy 114.3 58.42)
+			(xy 93.98 58.42) (xy 120.65 58.42)
 		)
 		(stroke
 			(width 0)
@@ -5972,6 +6006,16 @@
 	)
 	(wire
 		(pts
+			(xy 105.41 44.45) (xy 120.65 44.45)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "827c9aaa-8759-4fe7-b84d-9200fee83f37")
+	)
+	(wire
+		(pts
 			(xy 149.86 118.11) (xy 149.86 110.49)
 		)
 		(stroke
@@ -6009,6 +6053,16 @@
 			(type default)
 		)
 		(uuid "85d775fb-f1ab-4edc-90bf-516d3196d729")
+	)
+	(wire
+		(pts
+			(xy 105.41 45.72) (xy 105.41 44.45)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "861a95ad-468d-4d41-96a9-d92545f12e1b")
 	)
 	(wire
 		(pts
@@ -6552,7 +6606,7 @@
 	)
 	(wire
 		(pts
-			(xy 114.3 58.42) (xy 114.3 53.34)
+			(xy 115.57 58.42) (xy 115.57 53.34)
 		)
 		(stroke
 			(width 0)
@@ -6652,7 +6706,7 @@
 	)
 	(wire
 		(pts
-			(xy 106.68 44.45) (xy 106.68 45.72)
+			(xy 110.49 44.45) (xy 110.49 45.72)
 		)
 		(stroke
 			(width 0)
@@ -6892,16 +6946,6 @@
 	)
 	(wire
 		(pts
-			(xy 114.3 44.45) (xy 106.68 44.45)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d505bae9-3c4d-4232-9179-6143dfff1b01")
-	)
-	(wire
-		(pts
 			(xy 50.8 128.27) (xy 50.8 129.54)
 		)
 		(stroke
@@ -6919,6 +6963,16 @@
 			(type default)
 		)
 		(uuid "d5ae0ea5-258f-4da7-852c-69cbeb9cd04f")
+	)
+	(wire
+		(pts
+			(xy 120.65 44.45) (xy 120.65 45.72)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d682daa0-b3b7-4408-a8db-4a6dd6a4f806")
 	)
 	(wire
 		(pts
@@ -8339,6 +8393,164 @@
 		)
 	)
 	(symbol
+		(lib_id "YV-library:CAPX10U0M6V30-00")
+		(at 120.65 49.53 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "13f60aeb-c798-4a3f-aad6-51c1b17d8552")
+		(property "Reference" "C97"
+			(at 121.666 47.244 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10uF"
+			(at 120.904 52.07 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+			(at 121.6152 53.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 120.65 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Cap X5R, 10uF, 6.3V, ±20%, 0402"
+			(at 120.65 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C15525"
+			(at 120.65 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "PartNumber" "CL05A106MQ5NUNC"
+			(at 120.65 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Current" ""
+			(at 120.65 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "ESR" ""
+			(at 120.65 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "KiLib_Generator" ""
+			(at 120.65 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Sim.Device" ""
+			(at 120.65 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Sim.Pins" ""
+			(at 120.65 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "49339df6-29a0-4b99-9ac5-d0e1d17815a2")
+		)
+		(pin "2"
+			(uuid "a7ae201a-03d2-4bf1-acb7-fcdb757e6218")
+		)
+		(instances
+			(project "ESP32-Mezz-Audio"
+				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
+					(reference "C97")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "power:GND")
 		(at 60.96 138.43 0)
 		(unit 1)
@@ -8917,6 +9129,164 @@
 		)
 	)
 	(symbol
+		(lib_id "YV-library:CAPX10U0M6V30-00")
+		(at 115.57 49.53 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "206d3ba8-7299-4b45-ac5f-51d5a4c9c595")
+		(property "Reference" "C96"
+			(at 115.824 47.244 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10uF"
+			(at 115.57 52.07 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+			(at 116.5352 53.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 115.57 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Cap X5R, 10uF, 6.3V, ±20%, 0402"
+			(at 115.57 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C15525"
+			(at 115.57 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "PartNumber" "CL05A106MQ5NUNC"
+			(at 115.57 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Current" ""
+			(at 115.57 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "ESR" ""
+			(at 115.57 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "KiLib_Generator" ""
+			(at 115.57 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Sim.Device" ""
+			(at 115.57 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Sim.Pins" ""
+			(at 115.57 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "d26895f0-f84f-46d1-82bb-a3f52fa51f03")
+		)
+		(pin "2"
+			(uuid "d72abfdd-89dd-41e3-b617-06d86de069c8")
+		)
+		(instances
+			(project "ESP32-Mezz-Audio"
+				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
+					(reference "C96")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "YV-library:RES1K58M-00")
 		(at 181.61 50.8 90)
 		(unit 1)
@@ -9311,8 +9681,7 @@
 	)
 	(symbol
 		(lib_id "YV-library:IC-OPA1612AxD")
-		(at 161.29 31.75 0)
-		(mirror x)
+		(at 161.29 107.95 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -9320,9 +9689,9 @@
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(uuid "33797b1f-aac5-42d6-a96d-2c2c279ea152")
-		(property "Reference" "U2"
-			(at 161.29 27.178 0)
+		(uuid "33910f58-35e6-4d0a-9260-bb4cc70b46a7")
+		(property "Reference" "U3"
+			(at 161.29 112.522 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -9332,7 +9701,7 @@
 			)
 		)
 		(property "Value" "OPA1612A"
-			(at 166.624 35.814 0)
+			(at 166.624 103.886 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -9342,7 +9711,7 @@
 			)
 		)
 		(property "Footprint" "Package_SON:WSON-8-1EP_3x3mm_P0.5mm_EP1.2x2mm"
-			(at 161.29 31.75 0)
+			(at 161.29 107.95 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9353,7 +9722,7 @@
 			)
 		)
 		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/opa1612.pdf"
-			(at 161.29 31.75 0)
+			(at 161.29 107.95 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9364,7 +9733,7 @@
 			)
 		)
 		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
-			(at 161.29 31.75 0)
+			(at 161.29 107.95 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9375,7 +9744,7 @@
 			)
 		)
 		(property "PartNumber" "OPA1612AIDRGR"
-			(at 161.29 31.75 0)
+			(at 161.29 107.95 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9386,7 +9755,7 @@
 			)
 		)
 		(property "LCSC" "C2058640"
-			(at 161.29 31.75 0)
+			(at 161.29 107.95 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9397,36 +9766,36 @@
 			)
 		)
 		(pin "5"
-			(uuid "0a106f4f-363a-474d-a4df-663cc8fe6728")
+			(uuid "0a106f4f-363a-474d-a4df-663cc8fe672a")
 		)
 		(pin "6"
-			(uuid "a7a5e7af-41ab-4667-9241-27df03340ef9")
+			(uuid "a7a5e7af-41ab-4667-9241-27df03340efb")
 		)
 		(pin "3"
-			(uuid "964e0d2f-10ca-42e1-8e6d-bdede9aae295")
+			(uuid "900d1d83-4f9b-4711-820b-23e363f1d7ac")
 		)
 		(pin "2"
-			(uuid "87f5b9d5-c5b9-4d16-a773-5ded75433b18")
+			(uuid "d1f97314-2a0f-43ca-8372-c72ba1e502ea")
 		)
 		(pin "1"
-			(uuid "6dfc9672-af23-4c79-b8a0-8db028dbd224")
+			(uuid "84bcd576-f403-48ef-bf05-aa67ac7e1871")
 		)
 		(pin "7"
-			(uuid "9e19ebff-aa27-47c6-bbf9-5cd184b5f087")
+			(uuid "9e19ebff-aa27-47c6-bbf9-5cd184b5f089")
 		)
 		(pin "8"
-			(uuid "97e93cf2-8d15-4abb-8c58-725d56579b0b")
+			(uuid "97e93cf2-8d15-4abb-8c58-725d56579b0c")
 		)
 		(pin "4"
-			(uuid "69bb4779-b60b-4381-98c3-a7ed21cb01a9")
+			(uuid "69bb4779-b60b-4381-98c3-a7ed21cb01aa")
 		)
 		(pin "9"
-			(uuid "e0d0d240-3dbd-4629-bc47-1a9ec4e25aea")
+			(uuid "a6f534d2-f01f-4ebd-957f-cf7b3d963a7b")
 		)
 		(instances
 			(project "ESP32-Mezz-Audio"
 				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
-					(reference "U2")
+					(reference "U3")
 					(unit 1)
 				)
 			)
@@ -10004,174 +10373,6 @@
 			(project "ESP32-Mezz-Audio"
 				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
 					(reference "C1")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "YV-library:CAPX47U0S16V0-00")
-		(at 106.68 49.53 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "39da330c-6357-465c-9129-71ab3a16167b")
-		(property "Reference" "C26"
-			(at 107.188 47.498 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "47uF"
-			(at 107.188 51.816 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
-			(at 107.696 55.372 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 106.68 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Cap X7R, 47uF, 16V, ±10%, 1210"
-			(at 104.394 55.118 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC" "C5440143"
-			(at 106.172 55.118 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "PartNumber" "CS3225X7R476K160NRL"
-			(at 106.934 55.372 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "Voltage" "16V"
-			(at 109.982 54.102 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Current" ""
-			(at 106.68 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "ESR" ""
-			(at 106.68 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "KiLib_Generator" ""
-			(at 106.68 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "Sim.Device" ""
-			(at 106.68 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "Sim.Pins" ""
-			(at 106.68 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "ad3a51a9-554b-4dd6-9175-c4a3d92f1734")
-		)
-		(pin "2"
-			(uuid "baa26645-22f3-4c6a-85df-9834d96046c0")
-		)
-		(instances
-			(project "ESP32-Mezz-Audio"
-				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
-					(reference "C26")
 					(unit 1)
 				)
 			)
@@ -10925,6 +11126,130 @@
 				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
 					(reference "R14")
 					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "YV-library:IC-OPA1612AxD")
+		(at 161.29 88.9 0)
+		(mirror x)
+		(unit 2)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "409fb35d-840a-40ed-b835-e764b642673f")
+		(property "Reference" "U3"
+			(at 160.782 93.98 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "OPA1612A"
+			(at 166.624 85.344 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Package_SON:WSON-8-1EP_3x3mm_P0.5mm_EP1.2x2mm"
+			(at 161.29 88.9 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/opa1612.pdf"
+			(at 161.29 88.9 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
+			(at 161.29 88.9 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "PartNumber" "OPA1612AIDRGR"
+			(at 161.29 88.9 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C2058640"
+			(at 161.29 88.9 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "5"
+			(uuid "b47d35fe-22cc-471b-b715-322367ba3570")
+		)
+		(pin "6"
+			(uuid "d318bb3e-adc9-4dbd-8e26-7363e9d4250d")
+		)
+		(pin "3"
+			(uuid "964e0d2f-10ca-42e1-8e6d-bdede9aae296")
+		)
+		(pin "2"
+			(uuid "87f5b9d5-c5b9-4d16-a773-5ded75433b19")
+		)
+		(pin "1"
+			(uuid "6dfc9672-af23-4c79-b8a0-8db028dbd225")
+		)
+		(pin "7"
+			(uuid "f353bcf4-7471-48a1-9711-4cac6b12730a")
+		)
+		(pin "8"
+			(uuid "97e93cf2-8d15-4abb-8c58-725d56579b0d")
+		)
+		(pin "4"
+			(uuid "69bb4779-b60b-4381-98c3-a7ed21cb01ab")
+		)
+		(pin "9"
+			(uuid "d5078dcd-2da1-4c31-b26f-99506dfb07d0")
+		)
+		(instances
+			(project "ESP32-Mezz-Audio"
+				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
+					(reference "U3")
+					(unit 2)
 				)
 			)
 		)
@@ -11791,6 +12116,128 @@
 		)
 	)
 	(symbol
+		(lib_id "YV-library:IC-OPA1612AxD")
+		(at 161.29 50.8 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "5212e420-aec2-4c6b-8659-4634b45b1a87")
+		(property "Reference" "U2"
+			(at 161.29 55.372 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "OPA1612A"
+			(at 166.624 46.736 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Package_SON:WSON-8-1EP_3x3mm_P0.5mm_EP1.2x2mm"
+			(at 161.29 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/opa1612.pdf"
+			(at 161.29 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
+			(at 161.29 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "PartNumber" "OPA1612AIDRGR"
+			(at 161.29 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C2058640"
+			(at 161.29 50.8 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "5"
+			(uuid "0a106f4f-363a-474d-a4df-663cc8fe6728")
+		)
+		(pin "6"
+			(uuid "a7a5e7af-41ab-4667-9241-27df03340ef9")
+		)
+		(pin "3"
+			(uuid "322dcf25-5b21-46e8-bcf4-68bbf58258f6")
+		)
+		(pin "2"
+			(uuid "5be71d38-c81a-49ec-8e88-9e33e1f6e684")
+		)
+		(pin "1"
+			(uuid "bae64532-ba69-4b82-8d77-04de3986814e")
+		)
+		(pin "7"
+			(uuid "9e19ebff-aa27-47c6-bbf9-5cd184b5f087")
+		)
+		(pin "8"
+			(uuid "97e93cf2-8d15-4abb-8c58-725d56579b0b")
+		)
+		(pin "4"
+			(uuid "69bb4779-b60b-4381-98c3-a7ed21cb01a9")
+		)
+		(pin "9"
+			(uuid "e0d0d240-3dbd-4629-bc47-1a9ec4e25aea")
+		)
+		(instances
+			(project "ESP32-Mezz-Audio"
+				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
+					(reference "U2")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "YV-library:CAPN330PM50V0-00")
 		(at 161.29 123.19 90)
 		(unit 1)
@@ -11942,6 +12389,164 @@
 			(project "ESP32-Mezz-Audio"
 				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
 					(reference "C9")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "YV-library:CAPX10U0M6V30-00")
+		(at 105.41 49.53 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "5af0ffc0-7256-4e40-a237-ecdd5ee2d7f2")
+		(property "Reference" "C99"
+			(at 105.918 47.244 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10uF"
+			(at 105.664 52.07 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+			(at 106.3752 53.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 105.41 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Cap X5R, 10uF, 6.3V, ±20%, 0402"
+			(at 105.41 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C15525"
+			(at 105.41 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "PartNumber" "CL05A106MQ5NUNC"
+			(at 105.41 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Current" ""
+			(at 105.41 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "ESR" ""
+			(at 105.41 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "KiLib_Generator" ""
+			(at 105.41 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Sim.Device" ""
+			(at 105.41 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Sim.Pins" ""
+			(at 105.41 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "4615139e-9c02-4eb8-8c57-861601677d15")
+		)
+		(pin "2"
+			(uuid "67615708-2f8e-467f-b242-f69973a3493d")
+		)
+		(instances
+			(project "ESP32-Mezz-Audio"
+				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
+					(reference "C99")
 					(unit 1)
 				)
 			)
@@ -12652,129 +13257,6 @@
 				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
 					(reference "#PWR0128")
 					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "YV-library:IC-OPA1612AxD")
-		(at 161.29 107.95 0)
-		(unit 2)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "64566d70-0783-4edc-b24e-b965a83aac61")
-		(property "Reference" "U3"
-			(at 160.782 102.87 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "OPA1612A"
-			(at 166.624 111.506 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Package_SON:WSON-8-1EP_3x3mm_P0.5mm_EP1.2x2mm"
-			(at 161.29 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/opa1612.pdf"
-			(at 161.29 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
-			(at 161.29 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "PartNumber" "OPA1612AIDRGR"
-			(at 161.29 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC" "C2058640"
-			(at 161.29 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "5"
-			(uuid "40388551-9d99-4ee4-a2e3-8367e0ff7ff8")
-		)
-		(pin "6"
-			(uuid "2d3de832-6ff0-4620-839a-f386c67443f2")
-		)
-		(pin "3"
-			(uuid "964e0d2f-10ca-42e1-8e6d-bdede9aae296")
-		)
-		(pin "2"
-			(uuid "87f5b9d5-c5b9-4d16-a773-5ded75433b19")
-		)
-		(pin "1"
-			(uuid "6dfc9672-af23-4c79-b8a0-8db028dbd225")
-		)
-		(pin "7"
-			(uuid "eafe1dfc-abe9-438e-8614-484ef554de97")
-		)
-		(pin "8"
-			(uuid "97e93cf2-8d15-4abb-8c58-725d56579b0d")
-		)
-		(pin "4"
-			(uuid "69bb4779-b60b-4381-98c3-a7ed21cb01ab")
-		)
-		(pin "9"
-			(uuid "d5078dcd-2da1-4c31-b26f-99506dfb07d0")
-		)
-		(instances
-			(project "ESP32-Mezz-Audio"
-				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
-					(reference "U3")
-					(unit 2)
 				)
 			)
 		)
@@ -13874,129 +14356,6 @@
 			(project "ESP32-Mezz-Audio"
 				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
 					(reference "C7")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "YV-library:IC-OPA1612AxD")
-		(at 161.29 88.9 0)
-		(mirror x)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "7b9c33f8-63e6-4b92-8c80-9f0e79775b7f")
-		(property "Reference" "U3"
-			(at 161.29 84.328 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "OPA1612A"
-			(at 166.624 92.964 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Package_SON:WSON-8-1EP_3x3mm_P0.5mm_EP1.2x2mm"
-			(at 161.29 88.9 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/opa1612.pdf"
-			(at 161.29 88.9 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
-			(at 161.29 88.9 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "PartNumber" "OPA1612AIDRGR"
-			(at 161.29 88.9 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC" "C2058640"
-			(at 161.29 88.9 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "5"
-			(uuid "0a106f4f-363a-474d-a4df-663cc8fe672a")
-		)
-		(pin "6"
-			(uuid "a7a5e7af-41ab-4667-9241-27df03340efb")
-		)
-		(pin "3"
-			(uuid "2155e920-a812-4af0-99f8-8f79d8e5c101")
-		)
-		(pin "2"
-			(uuid "6ec2ca41-d24c-4bd9-9652-b455a4fc5420")
-		)
-		(pin "1"
-			(uuid "812e1862-ec5e-46c6-b150-5f712ab9b9cb")
-		)
-		(pin "7"
-			(uuid "9e19ebff-aa27-47c6-bbf9-5cd184b5f089")
-		)
-		(pin "8"
-			(uuid "97e93cf2-8d15-4abb-8c58-725d56579b0c")
-		)
-		(pin "4"
-			(uuid "69bb4779-b60b-4381-98c3-a7ed21cb01aa")
-		)
-		(pin "9"
-			(uuid "a6f534d2-f01f-4ebd-957f-cf7b3d963a7b")
-		)
-		(instances
-			(project "ESP32-Mezz-Audio"
-				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
-					(reference "U3")
 					(unit 1)
 				)
 			)
@@ -15718,174 +16077,6 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:CAPX47U0S16V0-00")
-		(at 114.3 49.53 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "b4b7606f-ed9e-4e4a-87a5-35194bbbdd95")
-		(property "Reference" "C27"
-			(at 114.808 47.498 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "47uF"
-			(at 114.808 51.816 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric_Pad1.33x2.70mm_HandSolder"
-			(at 115.316 55.372 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 114.3 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Cap X7R, 47uF, 16V, ±10%, 1210"
-			(at 112.014 55.118 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC" "C5440143"
-			(at 113.792 55.118 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "PartNumber" "CS3225X7R476K160NRL"
-			(at 114.554 55.372 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "Voltage" "16V"
-			(at 117.602 54.102 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Current" ""
-			(at 114.3 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "ESR" ""
-			(at 114.3 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "KiLib_Generator" ""
-			(at 114.3 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "Sim.Device" ""
-			(at 114.3 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(property "Sim.Pins" ""
-			(at 114.3 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.524 1.524)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "74495bdf-95f8-459c-b561-996f02b4c30f")
-		)
-		(pin "2"
-			(uuid "acc6101d-5226-47cd-8f95-7269f6ab6132")
-		)
-		(instances
-			(project "ESP32-Mezz-Audio"
-				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
-					(reference "C27")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "power:GND")
 		(at 50.8 191.77 0)
 		(unit 1)
@@ -16485,129 +16676,6 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-OPA1612AxD")
-		(at 161.29 50.8 0)
-		(unit 2)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "c2f2576f-56cb-4e14-9db2-b6fe958eba60")
-		(property "Reference" "U2"
-			(at 160.782 45.72 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "OPA1612A"
-			(at 166.624 54.356 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Package_SON:WSON-8-1EP_3x3mm_P0.5mm_EP1.2x2mm"
-			(at 161.29 50.8 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/opa1612.pdf"
-			(at 161.29 50.8 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
-			(at 161.29 50.8 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "PartNumber" "OPA1612AIDRGR"
-			(at 161.29 50.8 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "LCSC" "C2058640"
-			(at 161.29 50.8 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "5"
-			(uuid "0a106f4f-363a-474d-a4df-663cc8fe672b")
-		)
-		(pin "6"
-			(uuid "a7a5e7af-41ab-4667-9241-27df03340efc")
-		)
-		(pin "3"
-			(uuid "964e0d2f-10ca-42e1-8e6d-bdede9aae297")
-		)
-		(pin "2"
-			(uuid "87f5b9d5-c5b9-4d16-a773-5ded75433b1a")
-		)
-		(pin "1"
-			(uuid "6dfc9672-af23-4c79-b8a0-8db028dbd226")
-		)
-		(pin "7"
-			(uuid "9e19ebff-aa27-47c6-bbf9-5cd184b5f08a")
-		)
-		(pin "8"
-			(uuid "97e93cf2-8d15-4abb-8c58-725d56579b0e")
-		)
-		(pin "4"
-			(uuid "69bb4779-b60b-4381-98c3-a7ed21cb01ac")
-		)
-		(pin "9"
-			(uuid "4e448b54-472e-4751-85cd-b503ef3864f9")
-		)
-		(instances
-			(project "ESP32-Mezz-Audio"
-				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
-					(reference "U2")
-					(unit 2)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "YV-library:SX3M24.576B20F30TNF")
 		(at 50.8 146.05 0)
 		(unit 1)
@@ -16920,6 +16988,164 @@
 			(project "ESP32-Mezz-Audio"
 				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
 					(reference "C5")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "YV-library:CAPX10U0M6V30-00")
+		(at 110.49 49.53 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "c7a8e63d-a0b9-468a-bcb2-b5aaef6b778c")
+		(property "Reference" "C98"
+			(at 110.744 47.244 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10uF"
+			(at 110.49 52.07 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+			(at 111.4552 53.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 110.49 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Cap X5R, 10uF, 6.3V, ±20%, 0402"
+			(at 110.49 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C15525"
+			(at 110.49 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "PartNumber" "CL05A106MQ5NUNC"
+			(at 110.49 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Current" ""
+			(at 110.49 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "ESR" ""
+			(at 110.49 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "KiLib_Generator" ""
+			(at 110.49 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Sim.Device" ""
+			(at 110.49 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(property "Sim.Pins" ""
+			(at 110.49 49.53 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.524 1.524)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "d8ca174b-9d46-4409-8a6c-55e111585d78")
+		)
+		(pin "2"
+			(uuid "48a719ce-af80-4ba3-8313-97e8977c2f36")
+		)
+		(instances
+			(project "ESP32-Mezz-Audio"
+				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
+					(reference "C98")
 					(unit 1)
 				)
 			)
@@ -18440,6 +18666,130 @@
 		)
 	)
 	(symbol
+		(lib_id "YV-library:IC-OPA1612AxD")
+		(at 161.29 31.75 0)
+		(mirror x)
+		(unit 2)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "e6464ec8-51ca-47d1-b11f-f5842133d7e6")
+		(property "Reference" "U2"
+			(at 160.782 36.83 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "OPA1612A"
+			(at 166.624 28.194 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Package_SON:WSON-8-1EP_3x3mm_P0.5mm_EP1.2x2mm"
+			(at 161.29 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/opa1612.pdf"
+			(at 161.29 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
+			(at 161.29 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "PartNumber" "OPA1612AIDRGR"
+			(at 161.29 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "LCSC" "C2058640"
+			(at 161.29 31.75 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "5"
+			(uuid "4987cc8a-cc9b-4dcb-b62a-37ec823084e9")
+		)
+		(pin "6"
+			(uuid "d502414a-4d67-4f3b-a066-83f84f4c86b3")
+		)
+		(pin "3"
+			(uuid "964e0d2f-10ca-42e1-8e6d-bdede9aae297")
+		)
+		(pin "2"
+			(uuid "87f5b9d5-c5b9-4d16-a773-5ded75433b1a")
+		)
+		(pin "1"
+			(uuid "6dfc9672-af23-4c79-b8a0-8db028dbd226")
+		)
+		(pin "7"
+			(uuid "a0da9ab5-c1cb-49ef-b414-8c80b2a29493")
+		)
+		(pin "8"
+			(uuid "97e93cf2-8d15-4abb-8c58-725d56579b0e")
+		)
+		(pin "4"
+			(uuid "69bb4779-b60b-4381-98c3-a7ed21cb01ac")
+		)
+		(pin "9"
+			(uuid "4e448b54-472e-4751-85cd-b503ef3864f9")
+		)
+		(instances
+			(project "ESP32-Mezz-Audio"
+				(path "/0517dd22-de94-4a8b-9b76-2b5b6fdb2923"
+					(reference "U2")
+					(unit 2)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "YV-library:CAPN560PM50V0-00")
 		(at 212.09 85.09 90)
 		(unit 1)
@@ -18755,7 +19105,7 @@
 	)
 	(symbol
 		(lib_id "power:+3.3V")
-		(at 114.3 43.18 0)
+		(at 120.65 43.18 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -18765,7 +19115,7 @@
 		(dnp no)
 		(uuid "f1b976e3-f9ed-415d-9904-dd20cf31ce1c")
 		(property "Reference" "#PWR050"
-			(at 114.3 46.99 0)
+			(at 120.65 46.99 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -18776,7 +19126,7 @@
 			)
 		)
 		(property "Value" "AVDD"
-			(at 115.57 38.862 0)
+			(at 121.92 38.862 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -18786,7 +19136,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 114.3 43.18 0)
+			(at 120.65 43.18 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -18797,7 +19147,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 114.3 43.18 0)
+			(at 120.65 43.18 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -18808,7 +19158,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
-			(at 114.3 43.18 0)
+			(at 120.65 43.18 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
