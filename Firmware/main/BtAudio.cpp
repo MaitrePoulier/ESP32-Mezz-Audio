@@ -73,6 +73,8 @@ static std::atomic<bool> s_player_playing{false};      // Play status of the pho
 static portMUX_TYPE s_text_lock = portMUX_INITIALIZER_UNLOCKED;
 static char s_peer_name[64] = "";
 static char s_codec[96] = "";
+static std::atomic<uint32_t> s_codec_kbps{0};      // Bit rate at the negotiated max bitpool
+static std::atomic<uint8_t> s_codec_quality{0};    // BtAudio_quality_t
 static char s_title[96] = "";
 static char s_artist[64] = "";
 static char s_album[64] = "";
@@ -129,6 +131,40 @@ static void sbc_describe(const esp_a2d_mcc_t *mcc, char *out, size_t size)
     // The max bitpool is the quality marker (53 = "high quality" of the A2DP spec at 44.1 kHz joint stereo)
     snprintf(out, size, "SBC %s, bitpool %u, %d blocs, %d sous-bandes%s", mode, c.max_bitpool, blocks, subbands,
              (c.alloc_mthd & ESP_A2D_SBC_CIE_ALLOC_MTHD_LOUDNESS) ? "" : ", SNR");
+
+    // Bit rate at the max bitpool (A2DP spec, SBC frame length): header 4 bytes + scale factors + audio bits.
+    // The source may use a lower bitpool; Bluedroid only gives the decoded PCM, not the frames.
+    const uint32_t rate = (c.samp_freq & ESP_A2D_SBC_CIE_SF_48K)   ? 48000
+                          : (c.samp_freq & ESP_A2D_SBC_CIE_SF_44K) ? 44100
+                          : (c.samp_freq & ESP_A2D_SBC_CIE_SF_32K) ? 32000
+                                                                   : 16000;
+    const bool mono = (c.ch_mode & (ESP_A2D_SBC_CIE_CH_MODE_JOINT_STEREO | ESP_A2D_SBC_CIE_CH_MODE_STEREO |
+                                    ESP_A2D_SBC_CIE_CH_MODE_DUAL_CHANNEL)) == 0;
+    const int channels = mono ? 1 : 2;
+    int audio_bits;
+    if (c.ch_mode & ESP_A2D_SBC_CIE_CH_MODE_JOINT_STEREO) audio_bits = subbands + blocks * c.max_bitpool;
+    else if (c.ch_mode & ESP_A2D_SBC_CIE_CH_MODE_STEREO) audio_bits = blocks * c.max_bitpool;
+    else audio_bits = blocks * channels * c.max_bitpool;   // Mono, dual channel
+    const uint32_t frame_bytes = 4 + (4 * subbands * channels) / 8 + (audio_bits + 7) / 8;
+    const uint32_t kbps = (8 * frame_bytes * rate / (subbands * blocks) + 500) / 1000;
+    s_codec_kbps = kbps;
+    // 328 kb/s = bitpool 53 at 44.1 kHz joint stereo, the "high quality" setting of the A2DP spec; 237 kb/s =
+    // bitpool 35, its "middle quality"; 450 kb/s and more: SBC XQ class (dual channel, high bitpool)
+    s_codec_quality = kbps >= 450 ? BT_QUALITY_VERY_HIGH
+                      : kbps >= 320 ? BT_QUALITY_HIGH
+                      : kbps >= 230 ? BT_QUALITY_MEDIUM
+                                    : BT_QUALITY_LOW;
+}
+
+const char *BtAudio_qualityName(uint8_t quality)
+{
+    switch (quality) {
+        case BT_QUALITY_LOW: return "basse";
+        case BT_QUALITY_MEDIUM: return "moyenne";
+        case BT_QUALITY_HIGH: return "haute";
+        case BT_QUALITY_VERY_HIGH: return "très haute";
+        default: return "?";
+    }
 }
 
 static const char *conn_state_str(int state)
@@ -213,6 +249,8 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
                 s_rate = 0;
                 s_rssi_valid = false;
                 set_text(s_codec, sizeof(s_codec), "");
+                s_codec_kbps = 0;
+                s_codec_quality = BT_QUALITY_UNKNOWN;
                 clear_track();
                 AudioOut_flush();
                 esp_bt_gap_set_scan_mode(ESP_BT_CONNECTABLE, ESP_BT_GENERAL_DISCOVERABLE);
@@ -234,6 +272,8 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
             if (mcc->type != ESP_A2D_MCT_SBC) {
                 ESP_LOGW(TAG, "Codec A2DP %d non géré (SBC seulement)", mcc->type);
                 set_text(s_codec, sizeof(s_codec), "codec non géré");
+                s_codec_kbps = 0;
+                s_codec_quality = BT_QUALITY_UNKNOWN;
                 break;
             }
             const uint32_t rate = sbc_rate(mcc);
@@ -656,7 +696,11 @@ void BtAudio_printStatus(void)
     if (st.rssi_dbm_valid) console_row("Signal", "%d dBm ('bt signal' pour le détail)", st.rssi_dbm);
     if (st.rssi_valid) console_row("Écart HCI", "%+d dB / plage idéale du contrôleur", st.rssi_db);
     console_row("Lecture", "%s", st.playing ? "en cours" : "suspendue");
-    if (st.rate_hz != 0) console_row("Flux", "%s, %" PRIu32 " Hz", st.codec, st.rate_hz);
+    if (st.rate_hz != 0) {
+        console_row("Flux", "%s, %" PRIu32 " Hz", st.codec, st.rate_hz);
+        console_row("Qualité de la source", "%s, %" PRIu32 " kb/s au bitpool max, 16 bits",
+                    BtAudio_qualityName(st.codec_quality), st.codec_kbps);
+    }
     console_row("AVRCP", "%s, volume %s", st.avrcp ? "connecté" : "non", st.abs_volume ? "piloté par la source" : "fixe");
     if (st.title[0] != 0) console_row("Titre", "%s", console_safe_text(safe, sizeof(safe), st.title));
     if (st.artist[0] != 0) console_row("Artiste", "%s", console_safe_text(safe, sizeof(safe), st.artist));
@@ -697,6 +741,8 @@ void BtAudio_getStatus(BtAudio_status_t *st)
     taskENTER_CRITICAL(&s_text_lock);
     strlcpy(st->peer_name, s_peer_name, sizeof(st->peer_name));
     strlcpy(st->codec, s_codec, sizeof(st->codec));
+    st->codec_kbps = s_codec_kbps.load();
+    st->codec_quality = s_codec_quality.load();
     strlcpy(st->title, s_title, sizeof(st->title));
     strlcpy(st->artist, s_artist, sizeof(st->artist));
     strlcpy(st->album, s_album, sizeof(st->album));

@@ -150,19 +150,20 @@ static void apll_apply(float ppm)
     s_drift_mppm = (int32_t)llround(((double)t / (double)s_apll_base - 1.0) * 1e9);
 }
 
-// Output rate measured against the XTAL (esp_timer) over 10 s windows: checks what really reaches the DAC
+// Output rate measured against the XTAL (esp_timer) over 60 s windows: checks what really reaches the DAC
 static void measure_rate(void)
 {
     static int64_t t0 = 0;
     static uint64_t f0 = 0;
     const int64_t now = esp_timer_get_time();
     const uint64_t f = s_frames_out.load();
-    if (t0 == 0 || now - t0 > 30000000) {   // Start, or a long stall
+    if (t0 == 0 || now - t0 > 120000000) {  // Start, or a long stall
         t0 = now;
         f0 = f;
         return;
     }
-    if (now - t0 < 10000000) return;
+    // 60 s: frames are counted by I2S writes (512 frames), +-1 write is +-180 ppm over 60 s (+-1000 over 10 s)
+    if (now - t0 < 60000000) return;
     s_rate_meas_mhz = (uint32_t)llround((double)(f - f0) * 1e9 / (double)(now - t0));
     t0 = now;
     f0 = f;
@@ -311,9 +312,8 @@ static double volume_gain(uint8_t v)
 
 // s_in (16 bits) -> s_out (32 bits) with the volume. Unity gain: bit-exact copy. Otherwise the gain moves linearly
 // from the previous value to the new one over the chunk (~12 ms): no zipper noise when the volume changes.
-// Fixed point on purpose: gain in Q31, 16 x 31-bit products in 64 bits, rounded to 32 bits. The first version used
-// double, emulated in software on this core: at 70 % volume it took enough CPU on core 0 to starve Bluedroid, and
-// the source skipped A2DP packets (11 a minute, 0 at unity gain; measured on 2026-12-11).
+// Fixed point: gain in Q31, 16 x 31-bit products in 64 bits, rounded to 32 bits; light on core 0, which it shares
+// with Bluedroid. (A double version gave the same result in an A/B test: 0 A2DP packet lost in 4 x 2 min.)
 static void apply_volume(size_t frames)
 {
     const double target_d = volume_gain(s_volume.load());
@@ -551,7 +551,7 @@ void AudioOut_printStatus(void)
                 s_fill_avg_ms10.load() / 10.0, (double)DRIFT_TARGET_MS);
     const uint32_t meas = s_rate_meas_mhz.load();
     if (meas != 0) {
-        console_row("Sortie mesurée", "%.3f Hz (%+.1f ppm / %" PRIu32 " Hz, sur le quartz, 10 s)", meas / 1000.0,
+        console_row("Sortie mesurée", "%.3f Hz (%+.1f ppm / %" PRIu32 " Hz, sur le quartz, 60 s)", meas / 1000.0,
                     (meas / 1000.0 / s_rate - 1.0) * 1e6, s_rate);
     }
     const uint32_t tone = s_tone_hz.load();

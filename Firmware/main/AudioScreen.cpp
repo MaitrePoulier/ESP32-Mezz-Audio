@@ -363,8 +363,28 @@ static void update_texts(void)
     // Codec
     if (out.tone) {
         set_text(s_val_codec, "Sinus à -12 dBFS");
+        set_color(s_val_codec, COLOR_TEXT);
     } else {
-        set_text(s_val_codec, bt.codec[0] ? bt.codec : "-");
+        // Quality of the source: codec, bit rate at the negotiated max, resolution, rating in colour
+        if (bt.codec_kbps != 0) {
+            const char *mode = strstr(bt.codec, "bitpool");
+            int bitpool = 0;
+            if (mode != NULL) sscanf(mode, "bitpool %d", &bitpool);
+            // French decimal comma: 44,1 kHz, 48 kHz
+            char khz[16];
+            if (bt.rate_hz % 1000 == 0) {
+                snprintf(khz, sizeof(khz), "%" PRIu32, bt.rate_hz / 1000);
+            } else {
+                snprintf(khz, sizeof(khz), "%" PRIu32 ",%" PRIu32, bt.rate_hz / 1000, (bt.rate_hz % 1000) / 100);
+            }
+            snprintf(text, sizeof(text), "SBC bitpool %d, %" PRIu32 " kb/s, 16 bits %s kHz : %s", bitpool,
+                     bt.codec_kbps, khz, BtAudio_qualityName(bt.codec_quality));
+            set_text(s_val_codec, text);
+        } else {
+            set_text(s_val_codec, bt.codec[0] ? bt.codec : "-");
+        }
+        static const uint32_t quality_color[] = {COLOR_TEXT, COLOR_WARN, COLOR_PAUSE, COLOR_PLAY, COLOR_ACCENT};
+        set_color(s_val_codec, quality_color[bt.codec_quality <= BT_QUALITY_VERY_HIGH ? bt.codec_quality : 0]);
     }
 
     // Output and clock

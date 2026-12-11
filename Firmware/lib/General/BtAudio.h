@@ -16,6 +16,16 @@ extern "C" {
 esp_err_t BtAudio_init(void);   // Controller + Bluedroid + A2DP sink. Call from a task on core 0
 void BtAudio_printStatus(void); // Console
 
+// Quality of the source stream, from the bit rate of the negotiated codec
+typedef enum {
+    BT_QUALITY_UNKNOWN = 0,
+    BT_QUALITY_LOW,             // < 230 kb/s
+    BT_QUALITY_MEDIUM,          // 230..319 kb/s (A2DP "middle quality": SBC bitpool 35, 237 kb/s)
+    BT_QUALITY_HIGH,            // 320..449 kb/s (A2DP "high quality": SBC bitpool 53, 328 kb/s)
+    BT_QUALITY_VERY_HIGH,       // >= 450 kb/s (SBC XQ class)
+} BtAudio_quality_t;
+const char *BtAudio_qualityName(uint8_t quality);   // French, lower case
+
 typedef struct {
     bool ready;                 // Stack started
     bool connected;
@@ -24,6 +34,8 @@ typedef struct {
     char peer_name[64];         // Connected source (UTF-8 as sent by the phone; empty until read)
     char codec[96];             // Negotiated codec, e.g. "SBC joint stéréo, 16 blocs, 8 sous-bandes, bitpool 53"
     uint32_t rate_hz;           // Negotiated sample rate (0: none yet)
+    uint32_t codec_kbps;        // Bit rate at the negotiated max bitpool (0: unknown)
+    uint8_t codec_quality;      // BtAudio_quality_t
     // Signal (connected only), 5 times a second.
     // RSSI in dBm: mean of the packets received in the last 200 ms, read inside the controller (undocumented).
     bool rssi_dbm_valid;
