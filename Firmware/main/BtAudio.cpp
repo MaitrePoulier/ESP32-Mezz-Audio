@@ -17,6 +17,12 @@
 // - Controller and Bluedroid are pinned to core 0 (sdkconfig.s31), away from the LVGL render task on core 1;
 //   Bluedroid allocates in PSRAM first (CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST) to spare the internal SRAM.
 //
+// - Codecs: AAC (MPEG-2/4 AAC LC) and SBC through the Bluedroid external codec path: the stack gives the encoded
+//   frames (LATM already removed for AAC), the bt_dec task decodes them and writes the PCM to AudioOut: AAC with
+//   espressif/esp_audio_codec (the IDF example a2dp_sink_stream_aac), SBC with Bluedroid's own OI decoder built
+//   outside the stack (components/oi_sbc: the S31 C build of esp_audio_codec's SBC decoder takes ~70 % of core 0). The frames also give the real bit rate and, for
+//   SBC, the bitpool the source really uses (the negotiated one is only a maximum).
+//
 // Security: while no source is connected, anybody in range can pair ("Just Works", no PIN) and stream audio.
 
 #include "BtAudio.h"
@@ -41,6 +47,14 @@
 #include "esp_gap_bt_api.h"
 #include "esp_a2dp_api.h"
 #include "esp_avrc_api.h"
+#include "esp_timer.h"
+#include "esp_audio_dec.h"
+#include "esp_aac_dec.h"
+#include "oi_codec_sbc.h"
+
+#if !CONFIG_BT_A2DP_USE_EXTERNAL_CODEC || !CONFIG_BT_A2DP_CODEC_AAC_ENABLED
+#error "BtAudio needs CONFIG_BT_A2DP_USE_EXTERNAL_CODEC and CONFIG_BT_A2DP_CODEC_AAC_ENABLED (sdkconfig.s31)"
+#endif
 
 static const char *TAG = "BtAudio";
 
@@ -73,8 +87,14 @@ static std::atomic<bool> s_player_playing{false};      // Play status of the pho
 static portMUX_TYPE s_text_lock = portMUX_INITIALIZER_UNLOCKED;
 static char s_peer_name[64] = "";
 static char s_codec[96] = "";
-static std::atomic<uint32_t> s_codec_kbps{0};      // Bit rate at the negotiated max bitpool
-static std::atomic<uint8_t> s_codec_quality{0};    // BtAudio_quality_t
+static char s_codec_short[32] = "";
+static std::atomic<uint8_t> s_codec_type{BT_CODEC_NONE};
+static std::atomic<uint32_t> s_codec_max_kbps{0};   // Negotiated maximum (SBC: at the max bitpool)
+static std::atomic<uint32_t> s_stream_kbps{0};      // Measured on the received frames (bt_dec task)
+static std::atomic<uint8_t> s_sbc_bitpool{0};       // Bitpool of the last SBC frame received
+static std::atomic<uint8_t> s_sbc_max_bitpool{0};
+static std::atomic<uint32_t> s_dec_frames{0}, s_dec_errors{0}, s_dec_drops{0};
+static std::atomic<uint8_t> s_dec_load{0};
 static char s_title[96] = "";
 static char s_artist[64] = "";
 static char s_album[64] = "";
@@ -86,6 +106,7 @@ typedef enum {
     REQ_CT_METADATA,        // Title, artist, album
     REQ_CT_PLAY_STATUS,     // Length, position
     REQ_TG_VOLUME_INTERIM,  // Answer the phone's registration for volume changes
+    REQ_REGISTER_SEPS,      // A2DP sink ready: register our AAC and SBC stream endpoints
 } req_type_t;
 typedef struct {
     req_type_t type;
@@ -129,11 +150,11 @@ static void sbc_describe(const esp_a2d_mcc_t *mcc, char *out, size_t size)
                                                                       : 4;
     const int subbands = (c.num_subbands & ESP_A2D_SBC_CIE_NUM_SUBBANDS_8) ? 8 : 4;
     // The max bitpool is the quality marker (53 = "high quality" of the A2DP spec at 44.1 kHz joint stereo)
-    snprintf(out, size, "SBC %s, bitpool %u, %d blocs, %d sous-bandes%s", mode, c.max_bitpool, blocks, subbands,
+    snprintf(out, size, "SBC %s, bitpool max %u, %d blocs, %d sous-bandes%s", mode, c.max_bitpool, blocks, subbands,
              (c.alloc_mthd & ESP_A2D_SBC_CIE_ALLOC_MTHD_LOUDNESS) ? "" : ", SNR");
 
     // Bit rate at the max bitpool (A2DP spec, SBC frame length): header 4 bytes + scale factors + audio bits.
-    // The source may use a lower bitpool; Bluedroid only gives the decoded PCM, not the frames.
+    // The source may use a lower bitpool: the bt_dec task reads the real one in each frame header.
     const uint32_t rate = (c.samp_freq & ESP_A2D_SBC_CIE_SF_48K)   ? 48000
                           : (c.samp_freq & ESP_A2D_SBC_CIE_SF_44K) ? 44100
                           : (c.samp_freq & ESP_A2D_SBC_CIE_SF_32K) ? 32000
@@ -147,13 +168,58 @@ static void sbc_describe(const esp_a2d_mcc_t *mcc, char *out, size_t size)
     else audio_bits = blocks * channels * c.max_bitpool;   // Mono, dual channel
     const uint32_t frame_bytes = 4 + (4 * subbands * channels) / 8 + (audio_bits + 7) / 8;
     const uint32_t kbps = (8 * frame_bytes * rate / (subbands * blocks) + 500) / 1000;
-    s_codec_kbps = kbps;
-    // 328 kb/s = bitpool 53 at 44.1 kHz joint stereo, the "high quality" setting of the A2DP spec; 237 kb/s =
-    // bitpool 35, its "middle quality"; 450 kb/s and more: SBC XQ class (dual channel, high bitpool)
-    s_codec_quality = kbps >= 450 ? BT_QUALITY_VERY_HIGH
-                      : kbps >= 320 ? BT_QUALITY_HIGH
-                      : kbps >= 230 ? BT_QUALITY_MEDIUM
-                                    : BT_QUALITY_LOW;
+    s_codec_max_kbps = kbps;
+    s_sbc_max_bitpool = c.max_bitpool;
+}
+
+// Negotiated AAC parameters. The bit rate field is the source's maximum (0 or all ones: not given).
+static uint32_t m24_rate(const esp_a2d_cie_m24_t &c)
+{
+    if (c.samp_freq2 & ESP_A2D_M24_CIE_SF2_96K) return 96000;
+    if (c.samp_freq2 & ESP_A2D_M24_CIE_SF2_88K) return 88200;
+    if (c.samp_freq2 & ESP_A2D_M24_CIE_SF2_64K) return 64000;
+    if (c.samp_freq2 & ESP_A2D_M24_CIE_SF2_48K) return 48000;
+    if (c.samp_freq1 & ESP_A2D_M24_CIE_SF1_44K) return 44100;
+    if (c.samp_freq1 & ESP_A2D_M24_CIE_SF1_32K) return 32000;
+    if (c.samp_freq1 & ESP_A2D_M24_CIE_SF1_24K) return 24000;
+    if (c.samp_freq1 & ESP_A2D_M24_CIE_SF1_22K) return 22050;
+    if (c.samp_freq1 & ESP_A2D_M24_CIE_SF1_16K) return 16000;
+    return 0;
+}
+
+static void aac_describe(const esp_a2d_mcc_t *mcc, char *out, size_t size)
+{
+    const esp_a2d_cie_m24_t &c = mcc->cie.m24_info;
+    const char *type = (c.obj_type & ESP_A2D_M24_CIE_OBJ_TYPE_2_AAC_LC)   ? "LC (MPEG-2)"
+                       : (c.obj_type & ESP_A2D_M24_CIE_OBJ_TYPE_4_AAC_LC) ? "LC (MPEG-4)"
+                       : (c.obj_type & ESP_A2D_M24_CIE_OBJ_TYPE_4_HE_AAC) ? "HE"
+                                                                          : "?";
+    const uint32_t br = ((uint32_t)c.br1 << 16) | ((uint32_t)c.br2 << 8) | c.br3;
+    const uint32_t kbps = (br == 0 || br == 0x7FFFFF) ? 0 : (br + 500) / 1000;
+    char max[24] = "";
+    if (kbps != 0) snprintf(max, sizeof(max), ", max %" PRIu32 " kb/s", kbps);
+    snprintf(out, size, "AAC %s, %s%s%s", type, (c.ch & ESP_A2D_M24_CIE_CH_1) ? "mono" : "stéréo",
+             c.vbr ? ", VBR" : ", CBR", max);
+    s_codec_max_kbps = kbps;
+    s_sbc_max_bitpool = 0;
+}
+
+// Rating from the bit rate, per codec. SBC: 328 kb/s = bitpool 53 at 44.1 kHz joint stereo, the "high quality"
+// setting of the A2DP spec; 237 kb/s = bitpool 35, its "middle quality"; 450 kb/s and more: SBC XQ class (dual
+// channel, high bitpool). AAC: 256 kb/s and more is what Apple and Android send at best (transparent for most
+// listeners); 128 kb/s and less is audibly degraded.
+static uint8_t quality_of(uint8_t codec, uint32_t kbps)
+{
+    if (kbps == 0) return BT_QUALITY_UNKNOWN;
+    if (codec == BT_CODEC_SBC) {
+        return kbps >= 450 ? BT_QUALITY_VERY_HIGH : kbps >= 320 ? BT_QUALITY_HIGH
+             : kbps >= 230 ? BT_QUALITY_MEDIUM : BT_QUALITY_LOW;
+    }
+    if (codec == BT_CODEC_AAC) {
+        return kbps >= 256 ? BT_QUALITY_VERY_HIGH : kbps >= 192 ? BT_QUALITY_HIGH
+             : kbps >= 128 ? BT_QUALITY_MEDIUM : BT_QUALITY_LOW;
+    }
+    return BT_QUALITY_UNKNOWN;
 }
 
 const char *BtAudio_qualityName(uint8_t quality)
@@ -186,6 +252,316 @@ static uint32_t sbc_rate(const esp_a2d_mcc_t *mcc)
     if (sf & ESP_A2D_SBC_CIE_SF_32K) return 32000;
     if (sf & ESP_A2D_SBC_CIE_SF_16K) return 16000;
     return 0;
+}
+
+// ============================================================================
+// Decoder: encoded A2DP frames -> PCM -> AudioOut (bt_dec task, core 0)
+// ============================================================================
+// The stream configuration, flushes and data go through one queue, so a codec change or a pause is applied
+// exactly between the packets it separates. The decoder handle and its buffers belong to the bt_dec task.
+
+typedef enum : uint8_t {
+    DEC_DATA,       // buf: encoded frames (freed by the task)
+    DEC_CONFIG,     // mcc: new stream configuration (open the decoder, set the output rate)
+    DEC_FLUSH,      // Stream suspended: drop the buffered PCM, restart the decoder clean
+    DEC_CLOSE,      // Source gone: same, and close the decoder
+} dec_msg_type_t;
+typedef struct {
+    dec_msg_type_t type;
+    esp_a2d_audio_buff_t *buf;
+    esp_a2d_mcc_t mcc;
+} dec_msg_t;
+
+static constexpr int DEC_QUEUE_LEN = 32;          // Packets: about 0.7 s of AAC, 1 s of SBC
+static constexpr uint32_t DEC_STACK = 8192;
+static constexpr UBaseType_t DEC_PRIORITY = 12;   // Below audio_out (15) and the Bluetooth tasks
+static QueueHandle_t s_dec_queue = nullptr;
+
+static esp_audio_dec_handle_t s_dec = nullptr;   // AAC (esp_audio_codec)
+static OI_CODEC_SBC_DECODER_CONTEXT s_sbc_ctx;     // SBC (Bluedroid's OI decoder, components/oi_sbc)
+static OI_UINT32 s_sbc_data[CODEC_DATA_WORDS(2, SBC_CODEC_FAST_FILTER_BUFFERS)];
+static bool s_sbc_open = false;
+static int s_sbc_channels = 2;
+static esp_a2d_mcc_t s_dec_mcc = {};
+static bool s_dec_mcc_valid = false;
+static int16_t *s_pcm = nullptr;                  // Decoded PCM, PSRAM, grown on demand
+static uint32_t s_pcm_bytes = 0;
+
+// Measurement window (bt_dec task)
+static uint64_t s_win_bytes = 0, s_win_samples = 0;
+static int64_t s_win_busy_us = 0;
+
+static void dec_post(dec_msg_type_t type, const esp_a2d_mcc_t *mcc = nullptr)
+{
+    dec_msg_t m = {};
+    m.type = type;
+    if (mcc != nullptr) m.mcc = *mcc;
+    // Control messages wait a little for room: the queue is only full of data for a few ms
+    if (s_dec_queue == nullptr || xQueueSend(s_dec_queue, &m, pdMS_TO_TICKS(100)) != pdTRUE) {
+        ESP_LOGW(TAG, "Décodeur : message %d perdu (file pleine)", type);
+    }
+}
+
+// Encoded frames from the stack (A2DP sink data thread). Never blocks.
+static void a2d_audio_cb(esp_a2d_conn_hdl_t, esp_a2d_audio_buff_t *buf)
+{
+    if (buf == nullptr) return;
+    if (buf->data == nullptr || buf->data_len == 0 || s_dec_queue == nullptr) {
+        esp_a2d_audio_buff_free(buf);
+        return;
+    }
+    dec_msg_t m = {};
+    m.type = DEC_DATA;
+    m.buf = buf;
+    if (xQueueSend(s_dec_queue, &m, 0) != pdTRUE) {
+        s_dec_drops = s_dec_drops + 1;
+        esp_a2d_audio_buff_free(buf);
+    }
+}
+
+static uint32_t mcc_rate(const esp_a2d_mcc_t &mcc)
+{
+    if (mcc.type == ESP_A2D_MCT_SBC) return sbc_rate(&mcc);
+    if (mcc.type == ESP_A2D_MCT_M24) return m24_rate(mcc.cie.m24_info);
+    return 0;
+}
+
+static void dec_close(void)
+{
+    if (s_dec != nullptr) esp_audio_dec_close(s_dec);
+    s_dec = nullptr;
+    s_sbc_open = false;
+}
+
+static bool dec_open(const esp_a2d_mcc_t &mcc)
+{
+    dec_close();
+    if (mcc.type == ESP_A2D_MCT_SBC) {
+        // Bluedroid's OI decoder (components/oi_sbc), as the stack does on its internal codec path
+        s_sbc_channels = (mcc.cie.sbc_info.ch_mode & ESP_A2D_SBC_CIE_CH_MODE_MONO) ? 1 : 2;
+        const OI_STATUS st = OI_CODEC_SBC_DecoderReset(&s_sbc_ctx, s_sbc_data, sizeof(s_sbc_data), s_sbc_channels,
+                                                       s_sbc_channels, FALSE, FALSE);
+        if (!OI_SUCCESS(st)) {
+            ESP_LOGE(TAG, "Ouverture du décodeur SBC : %d", st);
+            return false;
+        }
+        s_sbc_open = true;
+        return true;
+    }
+    if (mcc.type != ESP_A2D_MCT_M24) return false;
+    const esp_a2d_cie_m24_t &c = mcc.cie.m24_info;
+    esp_aac_dec_cfg_t cfg = ESP_AAC_DEC_CONFIG_DEFAULT();
+    cfg.sample_rate = (int32_t)m24_rate(c);
+    cfg.channel = (c.ch & ESP_A2D_M24_CIE_CH_1) ? 1 : 2;
+    cfg.bits_per_sample = ESP_AUDIO_BIT16;
+    cfg.no_adts_header = true;   // A2DP: raw AAC blocks (the stack removed the LATM header)
+    cfg.aac_plus_enable = false; // LC only: our endpoint does not offer HE-AAC
+    esp_audio_dec_cfg_t dec_cfg = {ESP_AUDIO_TYPE_AAC, &cfg, sizeof(cfg)};
+    esp_aac_dec_register();
+    const esp_audio_err_t err = esp_audio_dec_open(&dec_cfg, &s_dec);
+    if (err != ESP_AUDIO_ERR_OK) {
+        ESP_LOGE(TAG, "Ouverture du décodeur AAC : %d", err);
+        s_dec = nullptr;
+        return false;
+    }
+    return true;
+}
+
+static bool pcm_reserve(uint32_t bytes)
+{
+    if (bytes <= s_pcm_bytes) return true;
+    void *p = heap_caps_realloc(s_pcm, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (p == nullptr) return false;
+    s_pcm = (int16_t *)p;
+    s_pcm_bytes = bytes;
+    return true;
+}
+
+static void dec_window_reset(void)
+{
+    s_win_bytes = 0;
+    s_win_samples = 0;
+    s_win_busy_us = 0;
+    s_stream_kbps = 0;
+    s_sbc_bitpool = 0;
+    s_dec_load = 0;
+}
+
+static void dec_error(int code, uint32_t len)
+{
+    s_dec_errors = s_dec_errors + 1;
+    if (s_dec_errors.load() <= 5) ESP_LOGW(TAG, "Décodage : erreur %d (paquet de %" PRIu32 " octets)", code, len);
+}
+
+// PCM decoded at the start of s_pcm -> stereo -> AudioOut. Returns the stereo frames written.
+static uint32_t pcm_out(uint32_t bytes, int channels)
+{
+    if (bytes == 0) return 0;
+    if (channels == 1) {
+        // Mono: duplicate each sample on both channels, from the end (in place; s_pcm has room for twice the bytes)
+        for (uint32_t i = bytes / 2; i-- > 0;) {
+            s_pcm[2 * i] = s_pcm[i];
+            s_pcm[2 * i + 1] = s_pcm[i];
+        }
+        bytes *= 2;
+    }
+    AudioOut_write(s_pcm, bytes);
+    return bytes / 4;
+}
+
+// SBC: the frames of one media packet (buf->number_frame, from the media payload header)
+static uint32_t dec_sbc(const esp_a2d_audio_buff_t *buf)
+{
+    // SBC frame header: sync 0x9C, then sampling / blocks / mode / allocation / subbands, then the bitpool
+    if (buf->data_len >= 3 && buf->data[0] == 0x9C) s_sbc_bitpool = buf->data[2];
+    const OI_BYTE *p = buf->data;
+    OI_UINT32 left = buf->data_len;
+    const uint32_t room = s_pcm_bytes / 2;   // Half: room to expand mono to stereo in place
+    uint32_t used = 0;
+    const int64_t t0 = esp_timer_get_time();
+    for (int n = 0; n < buf->number_frame && left != 0; n++) {
+        OI_UINT32 bytes = room - used;
+        const OI_STATUS st = OI_CODEC_SBC_DecodeFrame(&s_sbc_ctx, &p, &left, s_pcm + used / 2, &bytes);
+        if (!OI_SUCCESS(st)) {
+            dec_error(st, buf->data_len);
+            break;
+        }
+        used += bytes;
+    }
+    s_win_busy_us += esp_timer_get_time() - t0;   // Decoder only (wall time: includes preemption)
+    return pcm_out(used, s_sbc_channels);
+}
+
+// AAC: one raw AAC block per packet (the stack removed the LATM header)
+static uint32_t dec_aac(const esp_a2d_audio_buff_t *buf)
+{
+    esp_audio_dec_in_raw_t in = {};
+    in.buffer = buf->data;
+    in.len = buf->data_len;
+    uint32_t frames = 0;
+    while (in.len > 0) {
+        esp_audio_dec_out_frame_t out = {};
+        out.buffer = (uint8_t *)s_pcm;
+        out.len = s_pcm_bytes / 2;   // Half: room to expand mono to stereo in place
+        const int64_t t0 = esp_timer_get_time();
+        const esp_audio_err_t err = esp_audio_dec_process(s_dec, &in, &out);
+        s_win_busy_us += esp_timer_get_time() - t0;
+        if (err == ESP_AUDIO_ERR_BUFF_NOT_ENOUGH) {
+            if (out.needed_size == 0 || !pcm_reserve(out.needed_size * 2)) break;
+            continue;
+        }
+        if (err != ESP_AUDIO_ERR_OK) {
+            dec_error(err, buf->data_len);
+            break;
+        }
+        if (out.decoded_size != 0) {
+            esp_audio_dec_info_t info = {};
+            esp_audio_dec_get_info(s_dec, &info);
+            frames += pcm_out(out.decoded_size, info.channel);
+        }
+        if (in.consumed == 0) break;
+        in.buffer += in.consumed;
+        in.len -= in.consumed;
+    }
+    return frames;
+}
+
+static void dec_data(const esp_a2d_audio_buff_t *buf)
+{
+    uint32_t frames_out;   // Stereo sample frames written
+    if (s_sbc_open) frames_out = dec_sbc(buf);
+    else if (s_dec != nullptr) frames_out = dec_aac(buf);
+    else return;
+    s_dec_frames = s_dec_frames + 1;
+
+    // Bit rate on the encoded payload against the audio it carries (independent of the arrival jitter), and the
+    // decoding load, over about one second of audio
+    const uint32_t rate = s_rate.load();
+    s_win_bytes += buf->data_len;
+    s_win_samples += frames_out;
+    if (rate != 0 && s_win_samples >= rate) {
+        s_stream_kbps = (uint32_t)((s_win_bytes * 8 * rate / s_win_samples + 500) / 1000);
+        const int64_t audio_us = (int64_t)(s_win_samples * 1000000 / rate);
+        s_dec_load = (uint8_t)(s_win_busy_us * 100 / audio_us);
+        s_win_bytes = 0;
+        s_win_samples = 0;
+        s_win_busy_us = 0;
+    }
+}
+
+static void bt_dec_task(void *)
+{
+    pcm_reserve(16384);   // One AAC frame (1024 x 2 x 2 bytes) or a packet of SBC frames, x 2 for mono expansion
+    for (;;) {
+        dec_msg_t m;
+        xQueueReceive(s_dec_queue, &m, portMAX_DELAY);
+        switch (m.type) {
+            case DEC_DATA:
+                dec_data(m.buf);
+                esp_a2d_audio_buff_free(m.buf);
+                break;
+            case DEC_CONFIG: {
+                s_dec_mcc = m.mcc;
+                s_dec_mcc_valid = dec_open(m.mcc);
+                s_dec_frames = 0;
+                s_dec_errors = 0;
+                dec_window_reset();
+                const uint32_t rate = mcc_rate(m.mcc);
+                if (rate != 0) AudioOut_setSampleRate(rate);
+                ESP_LOGI(TAG, "Décodeur %s prêt, %" PRIu32 " Hz (SRAM interne libre : %u Ko)",
+                         m.mcc.type == ESP_A2D_MCT_SBC ? "SBC" : "AAC", rate,
+                         (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+                break;
+            }
+            case DEC_FLUSH:
+                AudioOut_flush();
+                if (s_dec_mcc_valid) dec_open(s_dec_mcc);   // No decoder history across the pause
+                dec_window_reset();
+                break;
+            case DEC_CLOSE:
+                AudioOut_flush();
+                dec_close();
+                s_dec_mcc_valid = false;
+                dec_window_reset();
+                break;
+        }
+    }
+}
+
+// Our stream endpoints, registered when the A2DP sink is ready (bt_app task). The lower SEID is preferred when
+// we start the stream configuration; a phone that starts it picks its own codec among ours (Android, iOS: AAC
+// first). AAC: LC only (MPEG-2 and MPEG-4): HE-AAC trades quality for bit rate. Rates up to 48 kHz (the rates
+// AudioOut and A2DP sources use). SBC: everything the A2DP spec allows, bitpool up to 250 (SBC XQ sources).
+static void register_seps(void)
+{
+    esp_a2d_mcc_t aac = {};
+    aac.type = ESP_A2D_MCT_M24;
+    aac.cie.m24_info.drc = ESP_A2D_M24_CIE_DRC_NS;
+    aac.cie.m24_info.obj_type = ESP_A2D_M24_CIE_OBJ_TYPE_2_AAC_LC | ESP_A2D_M24_CIE_OBJ_TYPE_4_AAC_LC;
+    aac.cie.m24_info.samp_freq1 = ESP_A2D_M24_CIE_SF1_32K | ESP_A2D_M24_CIE_SF1_44K;
+    aac.cie.m24_info.samp_freq2 = ESP_A2D_M24_CIE_SF2_48K;
+    aac.cie.m24_info.ch = ESP_A2D_M24_CIE_CH_1 | ESP_A2D_M24_CIE_CH_2;
+    aac.cie.m24_info.vbr = ESP_A2D_M24_CIE_VBR_SUPPORT;
+    aac.cie.m24_info.br1 = ESP_A2D_M24_CIE_BR1_MSK;   // Maximum bit rate: not limited
+    aac.cie.m24_info.br2 = ESP_A2D_M24_CIE_BR2_MSK;
+    aac.cie.m24_info.br3 = ESP_A2D_M24_CIE_BR3_MSK;
+    esp_err_t err = esp_a2d_sink_register_stream_endpoint(0, &aac);
+    if (err != ESP_OK) ESP_LOGE(TAG, "Point de terminaison AAC : %s", esp_err_to_name(err));
+
+    esp_a2d_mcc_t sbc = {};
+    sbc.type = ESP_A2D_MCT_SBC;
+    sbc.cie.sbc_info.samp_freq = ESP_A2D_SBC_CIE_SF_16K | ESP_A2D_SBC_CIE_SF_32K | ESP_A2D_SBC_CIE_SF_44K |
+                                 ESP_A2D_SBC_CIE_SF_48K;
+    sbc.cie.sbc_info.ch_mode = ESP_A2D_SBC_CIE_CH_MODE_MONO | ESP_A2D_SBC_CIE_CH_MODE_DUAL_CHANNEL |
+                               ESP_A2D_SBC_CIE_CH_MODE_STEREO | ESP_A2D_SBC_CIE_CH_MODE_JOINT_STEREO;
+    sbc.cie.sbc_info.block_len = ESP_A2D_SBC_CIE_BLOCK_LEN_4 | ESP_A2D_SBC_CIE_BLOCK_LEN_8 |
+                                 ESP_A2D_SBC_CIE_BLOCK_LEN_12 | ESP_A2D_SBC_CIE_BLOCK_LEN_16;
+    sbc.cie.sbc_info.num_subbands = ESP_A2D_SBC_CIE_NUM_SUBBANDS_4 | ESP_A2D_SBC_CIE_NUM_SUBBANDS_8;
+    sbc.cie.sbc_info.alloc_mthd = ESP_A2D_SBC_CIE_ALLOC_MTHD_SNR | ESP_A2D_SBC_CIE_ALLOC_MTHD_LOUDNESS;
+    sbc.cie.sbc_info.min_bitpool = 2;
+    sbc.cie.sbc_info.max_bitpool = 250;
+    err = esp_a2d_sink_register_stream_endpoint(1, &sbc);
+    if (err != ESP_OK) ESP_LOGE(TAG, "Point de terminaison SBC : %s", esp_err_to_name(err));
 }
 
 // ============================================================================
@@ -249,10 +625,12 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
                 s_rate = 0;
                 s_rssi_valid = false;
                 set_text(s_codec, sizeof(s_codec), "");
-                s_codec_kbps = 0;
-                s_codec_quality = BT_QUALITY_UNKNOWN;
+                set_text(s_codec_short, sizeof(s_codec_short), "");
+                s_codec_type = BT_CODEC_NONE;
+                s_codec_max_kbps = 0;
+                s_sbc_max_bitpool = 0;
                 clear_track();
-                AudioOut_flush();
+                dec_post(DEC_CLOSE);
                 esp_bt_gap_set_scan_mode(ESP_BT_CONNECTABLE, ESP_BT_GENERAL_DISCOVERABLE);
             }
             break;
@@ -264,43 +642,50 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
                 post(REQ_CT_PLAY_STATUS);
             } else {
                 ESP_LOGI(TAG, "Lecture suspendue");
-                AudioOut_flush();
+                dec_post(DEC_FLUSH);
             }
             break;
         case ESP_A2D_AUDIO_CFG_EVT: {
             const esp_a2d_mcc_t *mcc = &param->audio_cfg.mcc;
-            if (mcc->type != ESP_A2D_MCT_SBC) {
-                ESP_LOGW(TAG, "Codec A2DP %d non géré (SBC seulement)", mcc->type);
+            char codec[96];
+            if (mcc->type == ESP_A2D_MCT_SBC) {
+                sbc_describe(mcc, codec, sizeof(codec));
+                s_codec_type = BT_CODEC_SBC;
+            } else if (mcc->type == ESP_A2D_MCT_M24) {
+                aac_describe(mcc, codec, sizeof(codec));
+                s_codec_type = BT_CODEC_AAC;
+                set_text(s_codec_short, sizeof(s_codec_short),
+                         mcc->cie.m24_info.vbr ? "AAC LC VBR" : "AAC LC");
+            } else {
+                ESP_LOGW(TAG, "Codec A2DP %d non géré", mcc->type);
                 set_text(s_codec, sizeof(s_codec), "codec non géré");
-                s_codec_kbps = 0;
-                s_codec_quality = BT_QUALITY_UNKNOWN;
+                s_codec_type = BT_CODEC_NONE;
+                s_codec_max_kbps = 0;
                 break;
             }
-            const uint32_t rate = sbc_rate(mcc);
-            if (mcc->cie.sbc_info.ch_mode & ESP_A2D_SBC_CIE_CH_MODE_MONO) {
-                ESP_LOGW(TAG, "Flux SBC mono : non géré (sortie stéréo seulement)");
-            }
-            char codec[96];
-            sbc_describe(mcc, codec, sizeof(codec));
             set_text(s_codec, sizeof(s_codec), codec);
+            const uint32_t rate = mcc_rate(*mcc);
             ESP_LOGI(TAG, "Flux %s, %" PRIu32 " Hz", codec, rate);
             s_rate = rate;
-            AudioOut_setSampleRate(rate);
+            dec_post(DEC_CONFIG, mcc);   // The decoder task sets the output rate, in order with the data
             break;
         }
         case ESP_A2D_PROF_STATE_EVT:
             ESP_LOGI(TAG, "Profil A2DP %s",
                      param->a2d_prof_stat.init_state == ESP_A2D_INIT_SUCCESS ? "prêt" : "arrêté");
+            if (param->a2d_prof_stat.init_state == ESP_A2D_INIT_SUCCESS) post(REQ_REGISTER_SEPS);
+            break;
+        case ESP_A2D_SEP_REG_STATE_EVT:
+            if (param->a2d_sep_reg_stat.reg_state == ESP_A2D_SEP_REG_SUCCESS) {
+                ESP_LOGI(TAG, "Point de terminaison %u enregistré", param->a2d_sep_reg_stat.seid);
+            } else {
+                ESP_LOGE(TAG, "Point de terminaison %u refusé : %d", param->a2d_sep_reg_stat.seid,
+                         param->a2d_sep_reg_stat.reg_state);
+            }
             break;
         default:
             break;
     }
-}
-
-// Decoded PCM: 16-bit stereo, left/right interleaved. No log here (called for every packet).
-static void a2d_data_cb(const uint8_t *data, uint32_t len)
-{
-    AudioOut_write(data, len);
 }
 
 // AVRCP controller: metadata and play status of the phone's player
@@ -544,6 +929,9 @@ static void handle(const req_t &r)
             }
             break;
         }
+        case REQ_REGISTER_SEPS:
+            register_seps();
+            break;
     }
 }
 
@@ -627,6 +1015,12 @@ esp_err_t BtAudio_init(void)
     esp_bt_gap_register_callback(gap_cb);
 
     probe_install();
+    s_dec_queue = xQueueCreate(DEC_QUEUE_LEN, sizeof(dec_msg_t));
+    if (s_dec_queue == nullptr ||
+        xTaskCreatePinnedToCore(bt_dec_task, "bt_dec", DEC_STACK, nullptr, DEC_PRIORITY, nullptr, 0) != pdPASS) {
+        err = ESP_ERR_NO_MEM;
+        goto fail;
+    }
     s_req_queue = xQueueCreate(16, sizeof(req_t));
     if (s_req_queue == nullptr ||
         xTaskCreatePinnedToCore(bt_app_task, "bt_app", 4096, nullptr, 6, nullptr, 0) != pdPASS) {
@@ -647,7 +1041,7 @@ esp_err_t BtAudio_init(void)
 
     esp_a2d_register_callback(a2d_cb);
     if ((err = esp_a2d_sink_init()) != ESP_OK) goto fail;
-    esp_a2d_sink_register_data_callback(a2d_data_cb);
+    esp_a2d_sink_register_audio_data_callback(a2d_audio_cb);   // Encoded frames: decoded by bt_dec
     esp_bt_gap_set_scan_mode(ESP_BT_CONNECTABLE, ESP_BT_GENERAL_DISCOVERABLE);
 
     s_ready = true;
@@ -698,8 +1092,11 @@ void BtAudio_printStatus(void)
     console_row("Lecture", "%s", st.playing ? "en cours" : "suspendue");
     if (st.rate_hz != 0) {
         console_row("Flux", "%s, %" PRIu32 " Hz", st.codec, st.rate_hz);
-        console_row("Qualité de la source", "%s, %" PRIu32 " kb/s au bitpool max, 16 bits",
-                    BtAudio_qualityName(st.codec_quality), st.codec_kbps);
+        console_row("Qualité de la source", "%s : %s, %" PRIu32 " kb/s %s, 16 bits",
+                    BtAudio_qualityName(st.codec_quality), st.codec_short, st.codec_kbps,
+                    st.codec_kbps_measured ? "mesurés" : "(maximum négocié)");
+        console_row("Décodeur", "%" PRIu32 " paquets, %" PRIu32 " erreurs, %" PRIu32 " perdus (file pleine), "
+                    "charge %u %%", st.dec_frames, st.dec_errors, st.dec_queue_drops, st.dec_load_pct);
     }
     console_row("AVRCP", "%s, volume %s", st.avrcp ? "connecté" : "non", st.abs_volume ? "piloté par la source" : "fixe");
     if (st.title[0] != 0) console_row("Titre", "%s", console_safe_text(safe, sizeof(safe), st.title));
@@ -738,15 +1135,34 @@ void BtAudio_getStatus(BtAudio_status_t *st)
         if (len != UNKNOWN && len != 0 && pos > len) pos = len;
     }
     st->track_pos_ms = pos;
+    st->codec_type = s_codec_type.load();
+    const uint32_t measured = st->playing ? s_stream_kbps.load() : 0;
+    st->codec_kbps_measured = measured != 0;
+    st->codec_kbps = measured != 0 ? measured : s_codec_max_kbps.load();
+    st->codec_quality = quality_of(st->codec_type, st->codec_kbps);
+    st->sbc_bitpool = st->playing ? s_sbc_bitpool.load() : 0;
+    st->sbc_max_bitpool = s_sbc_max_bitpool.load();
+    st->dec_frames = s_dec_frames.load();
+    st->dec_errors = s_dec_errors.load();
+    st->dec_queue_drops = s_dec_drops.load();
+    st->dec_load_pct = s_dec_load.load();
     taskENTER_CRITICAL(&s_text_lock);
     strlcpy(st->peer_name, s_peer_name, sizeof(st->peer_name));
     strlcpy(st->codec, s_codec, sizeof(st->codec));
-    st->codec_kbps = s_codec_kbps.load();
-    st->codec_quality = s_codec_quality.load();
+    strlcpy(st->codec_short, s_codec_short, sizeof(st->codec_short));
     strlcpy(st->title, s_title, sizeof(st->title));
     strlcpy(st->artist, s_artist, sizeof(st->artist));
     strlcpy(st->album, s_album, sizeof(st->album));
     taskEXIT_CRITICAL(&s_text_lock);
+    if (st->codec_type == BT_CODEC_SBC) {
+        // Bitpool really used / negotiated maximum
+        if (st->sbc_bitpool != 0) {
+            snprintf(st->codec_short, sizeof(st->codec_short), "SBC bitpool %u/%u", st->sbc_bitpool,
+                     st->sbc_max_bitpool);
+        } else {
+            snprintf(st->codec_short, sizeof(st->codec_short), "SBC bitpool max %u", st->sbc_max_bitpool);
+        }
+    }
 }
 
 esp_err_t BtAudio_getTxPower(BtAudio_tx_power_t *p)

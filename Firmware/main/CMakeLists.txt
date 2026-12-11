@@ -42,6 +42,8 @@ idf_component_register(
         esp_driver_i2s
         esp_hal_clock       # APLL sigma-delta fraction for the drift correction (AudioOut.cpp)
         bt
+        esp_audio_codec     # AAC decoder (BtAudio.cpp)
+        oi_sbc              # SBC decoder of Bluedroid, built outside the stack (components/oi_sbc)
         esp_driver_i2c
         esp_driver_tsens
         esp_lcd

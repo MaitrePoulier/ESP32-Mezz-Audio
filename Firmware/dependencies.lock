@@ -9,6 +9,16 @@ dependencies:
       registry_url: https://components.espressif.com
       type: service
     version: 0.5.3
+  espressif/esp_audio_codec:
+    component_hash: 97643cfbc71e68b2bbf6aeaf91d1a5e385ece2accf94660710584c985dd3e1fc
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.4'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 2.7.0
   espressif/esp_io_expander:
     component_hash: 7b7f91270172e46ca4597e3874f48d8412e280e8c295559f5922ec38656e3e5f
     dependencies:
@@ -91,9 +101,10 @@ dependencies:
       type: service
     version: 9.6.0~1
 direct_dependencies:
+- espressif/esp_audio_codec
 - espressif/esp_lcd_panel_io_additions
 - espressif/esp_lcd_st7701
 - lvgl/lvgl
-manifest_hash: 8e3e34590554d8d372d32410c180b338db8d1e159d16218873c087bb3a4eb6d0
+manifest_hash: ef0205806394f5b8723218a8a0bc0fb63221161dd43084c6ef676c41cb78cad8
 target: esp32s31
 version: 3.0.0

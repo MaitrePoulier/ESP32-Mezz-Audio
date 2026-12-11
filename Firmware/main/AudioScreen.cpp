@@ -367,9 +367,6 @@ static void update_texts(void)
     } else {
         // Quality of the source: codec, bit rate at the negotiated max, resolution, rating in colour
         if (bt.codec_kbps != 0) {
-            const char *mode = strstr(bt.codec, "bitpool");
-            int bitpool = 0;
-            if (mode != NULL) sscanf(mode, "bitpool %d", &bitpool);
             // French decimal comma: 44,1 kHz, 48 kHz
             char khz[16];
             if (bt.rate_hz % 1000 == 0) {
@@ -377,8 +374,9 @@ static void update_texts(void)
             } else {
                 snprintf(khz, sizeof(khz), "%" PRIu32 ",%" PRIu32, bt.rate_hz / 1000, (bt.rate_hz % 1000) / 100);
             }
-            snprintf(text, sizeof(text), "SBC bitpool %d, %" PRIu32 " kb/s, 16 bits %s kHz : %s", bitpool,
-                     bt.codec_kbps, khz, BtAudio_qualityName(bt.codec_quality));
+            // Measured bit rate while playing, else the negotiated maximum ("max")
+            snprintf(text, sizeof(text), "%s, %s%" PRIu32 " kb/s, 16 bits %s kHz : %s", bt.codec_short,
+                     bt.codec_kbps_measured ? "" : "max ", bt.codec_kbps, khz, BtAudio_qualityName(bt.codec_quality));
             set_text(s_val_codec, text);
         } else {
             set_text(s_val_codec, bt.codec[0] ? bt.codec : "-");

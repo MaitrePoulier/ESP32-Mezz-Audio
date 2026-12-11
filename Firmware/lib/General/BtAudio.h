@@ -16,14 +16,20 @@ extern "C" {
 esp_err_t BtAudio_init(void);   // Controller + Bluedroid + A2DP sink. Call from a task on core 0
 void BtAudio_printStatus(void); // Console
 
-// Quality of the source stream, from the bit rate of the negotiated codec
+// Quality of the source stream, from its bit rate (measured on the received frames when known, otherwise the
+// negotiated maximum). Thresholds per codec: SBC / AAC.
 typedef enum {
     BT_QUALITY_UNKNOWN = 0,
-    BT_QUALITY_LOW,             // < 230 kb/s
-    BT_QUALITY_MEDIUM,          // 230..319 kb/s (A2DP "middle quality": SBC bitpool 35, 237 kb/s)
-    BT_QUALITY_HIGH,            // 320..449 kb/s (A2DP "high quality": SBC bitpool 53, 328 kb/s)
-    BT_QUALITY_VERY_HIGH,       // >= 450 kb/s (SBC XQ class)
+    BT_QUALITY_LOW,             // SBC < 230 kb/s;          AAC < 128 kb/s
+    BT_QUALITY_MEDIUM,          // SBC 230..319 (bitpool 35, 237 kb/s, A2DP "middle quality"); AAC 128..191
+    BT_QUALITY_HIGH,            // SBC 320..449 (bitpool 53, 328 kb/s, A2DP "high quality");   AAC 192..255
+    BT_QUALITY_VERY_HIGH,       // SBC >= 450 (SBC XQ class);                                  AAC >= 256
 } BtAudio_quality_t;
+typedef enum {
+    BT_CODEC_NONE = 0,
+    BT_CODEC_SBC,
+    BT_CODEC_AAC,
+} BtAudio_codec_t;
 const char *BtAudio_qualityName(uint8_t quality);   // French, lower case
 
 typedef struct {
@@ -34,8 +40,18 @@ typedef struct {
     char peer_name[64];         // Connected source (UTF-8 as sent by the phone; empty until read)
     char codec[96];             // Negotiated codec, e.g. "SBC joint stéréo, 16 blocs, 8 sous-bandes, bitpool 53"
     uint32_t rate_hz;           // Negotiated sample rate (0: none yet)
-    uint32_t codec_kbps;        // Bit rate at the negotiated max bitpool (0: unknown)
+    uint8_t codec_type;         // BtAudio_codec_t
+    char codec_short[32];       // Short form for the screen: "SBC bitpool 53/58", "AAC LC VBR"
+    uint32_t codec_kbps;        // Bit rate: measured on the received frames, else the negotiated max (0: unknown)
+    bool codec_kbps_measured;   // codec_kbps measured on the stream (true) or negotiated maximum (false)
     uint8_t codec_quality;      // BtAudio_quality_t
+    uint8_t sbc_bitpool;        // SBC: bitpool of the last frame received (0: unknown)
+    uint8_t sbc_max_bitpool;    // SBC: negotiated maximum
+    // Decoder (bt_dec task)
+    uint32_t dec_frames;        // Encoded packets decoded since the stream started
+    uint32_t dec_errors;
+    uint32_t dec_queue_drops;   // Packets dropped: decoder queue full
+    uint8_t dec_load_pct;       // Decoding time / audio time, last second
     // Signal (connected only), 5 times a second.
     // RSSI in dBm: mean of the packets received in the last 200 ms, read inside the controller (undocumented).
     bool rssi_dbm_valid;

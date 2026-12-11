@@ -8,3 +8,4 @@
     version: "1.0.1~1"
     rules:
       - if: "target == esp32s31"
+  espressif/esp_audio_codec: "^2.4.0"   # SBC and AAC decoders for the A2DP external codec path (BtAudio.cpp)

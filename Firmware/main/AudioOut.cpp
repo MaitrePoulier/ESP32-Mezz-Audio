@@ -65,7 +65,7 @@ static constexpr float DRIFT_KI = 0.001f;                      // ppm per ms.s (
 static constexpr float DRIFT_TAU_S = 10.0f;                    // Mean buffer level
 static constexpr uint32_t DRIFT_PERIOD_MS = 500;
 static constexpr float DRIFT_SLEW_PPM = 1.0f;                  // Max change per period (2 ppm/s)
-static constexpr float VOLUME_RANGE_DB = 50.0f;                // AVRCP 1 -> -50 dB, 127 -> 0 dB (log taper)
+static constexpr float VOLUME_RANGE_DB = 40.0f;                // AVRCP 1 -> -40 dB, 127 -> 0 dB (log taper; 50 dB until 2026-12-11: too much of the slider on very low levels)
 
 static i2s_chan_handle_t s_tx = nullptr;
 static StreamBufferHandle_t s_stream = nullptr;
