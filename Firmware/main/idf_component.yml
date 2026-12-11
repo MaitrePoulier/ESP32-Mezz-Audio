@@ -1,8 +1,10 @@
-dependencies:
-  lvgl/lvgl: "^9.5.0"
-
-  bt_app_core_utils:
-    path: ${IDF_PATH}/examples/bluetooth/bluedroid/classic_bt/common/bt_app_core_utils
-
-  bredr_app_common_utils:
-    path: ${IDF_PATH}/examples/bluetooth/bluedroid/classic_bt/common/bredr_app_common_utils
+﻿dependencies:
+  lvgl/lvgl: "^9.6.0"
+  espressif/esp_lcd_st7701:
+    version: "^2.0.3"
+    rules:
+      - if: "target == esp32s31"
+  espressif/esp_lcd_panel_io_additions:
+    version: "1.0.1~1"
+    rules:
+      - if: "target == esp32s31"

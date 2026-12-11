@@ -1,0 +1,16 @@
+{
+  "codename": "Number",
+  "ttf_path": "/assets/JetBrainsMono-Bold.ttf",
+  "bin_path": "/assets\\ui_font_Number.bin",
+  "c_path": "/assets\\ui_font_Number.c",
+  "cfg_path": "/assets\\ui_font_Number.fcfg",
+  "size": 21,
+  "bpp": 4,
+  "letters": 0,
+  "ranges": [
+    "0x20-0x7F"
+  ],
+  "symbols": "µε",
+  "customparams": "--no-compress --no-prefilter",
+  "uploaded": false
+}

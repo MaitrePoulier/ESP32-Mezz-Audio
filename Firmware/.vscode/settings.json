@@ -20,22 +20,35 @@
     }
   },
   "idf.openOcdConfigs": [
-    "interface/ftdi/esp_ftdi.cfg",
-    "target/esp32.cfg"
+    "board/esp32s31-builtin.cfg"
   ],
-  "idf.port": "/dev/ttyUSB0",
-  "idf.currentSetup": "/home/melchior/.espressif/v6.1/esp-idf",
+  "idf.port": "/dev/ttyACM0",
+  "idf.currentSetup": "/home/melchior/.espressif/esp-idf-s31",
+  "idf.buildPath": "${workspaceFolder}/build-s31",
+  "idf.sdkconfigFilePath": "${workspaceFolder}/sdkconfig.s31",
   "idf.customExtraVars": {
+    "IDF_PATH": "/home/melchior/.espressif/esp-idf-s31",
+    "IDF_TOOLS_PATH": "/home/melchior/.espressif",
+    "IDF_PYTHON_ENV_PATH": "/home/melchior/.espressif/python_env/idf6.3_py3.14_env",
+    "OPENOCD_SCRIPTS": "/home/melchior/.espressif/tools/openocd-esp32/v0.12.0-esp32-20260831/openocd-esp32/share/openocd/scripts",
     "IDF_CCACHE_ENABLE": "1",
-    "IDF_PATH": "/home/melchior/.espressif/v6.1/esp-idf",
-    "IDF_TARGET": "esp32"
+    "ESP_ROM_ELF_DIR": "/home/melchior/.espressif/tools/esp-rom-elfs/20260528/",
+    "IDF_TARGET": "esp32s31"
   },
-  "clangd.path": "C:\\Espressif\\tools\\esp-clangd\\esp-21.1.3_20260408\\esp-clangd\\bin\\clangd.exe",
+  "idf.customExtraPaths": [
+    "/home/melchior/.espressif/python_env/idf6.3_py3.14_env/bin",
+    "/home/melchior/.espressif/tools/riscv32-esp-elf/esp-16.2.0_20261109/riscv32-esp-elf/bin",
+    "/home/melchior/.espressif/tools/riscv32-esp-elf-gdb/17.1_20260402/riscv32-esp-elf-gdb/bin",
+    "/home/melchior/.espressif/tools/cmake/4.0.3/bin",
+    "/home/melchior/.espressif/tools/ninja/1.12.1",
+    "/home/melchior/.espressif/tools/esp-idf-configdep/0.2.3/esp-idf-configdep-0.2.3/bin",
+    "/home/melchior/.espressif/tools/openocd-esp32/v0.12.0-esp32-20260831/openocd-esp32/bin"
+  ],
+  "clangd.path": "/home/melchior/.espressif/tools/esp-clangd/esp-21.1.3_20260408/esp-clangd/bin/clangd",
   "clangd.arguments": [
     "--background-index",
     "--query-driver=**",
-    "--compile-commands-dir=${workspaceFolder}/build"
+    "--compile-commands-dir=/run/media/melchior/Data/Projets/ESP32-Mezz-Audio/Firmware/build-s31"
   ],
-  "idf.flashType": "UART",
-  "idf.portWin": "COM8"
+  "idf.flashType": "UART"
 }

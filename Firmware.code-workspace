@@ -5,6 +5,6 @@
 		}
 	],
 	"settings": {
-		"idf.currentSetup": "/home/melchior/.espressif/v6.1/esp-idf"
+		"idf.currentSetup": "/home/melchior/.espressif/esp-idf-s31"
 	}
 }

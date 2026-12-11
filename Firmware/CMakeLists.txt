@@ -2,10 +2,9 @@
 # CMakeLists in this exact order for cmake to work correctly
 cmake_minimum_required(VERSION 3.22)
 
-# Désactive l'erreur sur le #warning de LVGL 
-# pour l'ensemble du projet, y compris pour les composants managés.
+# LVGL's #warning is not an error, for the whole project including the managed components
 add_compile_options("-Wno-error=cpp")
 
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(ESP32-IDF-Mezz-Jauges)
+project(ESP32-IDF-Mezz-Audio)

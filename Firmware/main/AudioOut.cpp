@@ -1,0 +1,608 @@
+// Audio output to the DAC of the mezzanine: stream buffer (PSRAM) -> writer task (core 0) -> I2S (S31 master).
+//
+// Quality choices:
+// - Clock: APLL, MCLK = 512 fs sent to the DAC (22.5792 MHz at 44.1 kHz, 24.576 MHz at 48 kHz), BCK = 64 fs,
+//   all integer divisions of the APLL. The default S31 source (40 MHz XTAL) needs a fractional divider, which adds
+//   periodic jitter.
+// - Drift correction: the source (phone, PC) and the S31 never run at exactly the same rate, so the buffer would
+//   slowly run dry or overflow (a gap in the sound). A PI controller follows the mean buffer level and moves the
+//   APLL by its sigma-delta fraction (sdm, steps of about 1.5 ppm) while the I2S runs: the output follows the
+//   source clock, bit-exact, no resampling. i2s_channel_tune_rate is not used: it needs the channel disabled.
+// - Words: 32-bit slots. 16-bit sources are sent bit-exact (sample << 16) at full volume.
+// - Volume (AVRCP absolute volume from the phone): gain applied to the 16-bit samples in 32 bits, so the phone sends
+//   full-resolution audio. No dither: the requantisation error at 32 bits (about -186 dBFS) is far below the
+//   PCM5122 noise floor (112 dB dynamic range), so dither would change nothing audible.
+// - The DAC is soft-muted (XSMT) around every clock change.
+// - Sample-rate changes and flushes are done by the writer task between two writes (never during an
+//   i2s_channel_write); AudioOut_write keeps whole frames, so a full buffer never swaps left and right.
+//
+// Taken from the A2DP sink of the first prototype (old ESP32 base board, PCM5122, ESP-IDF 6.1).
+
+#include "AudioOut.h"
+#include "Dac.h"
+#include "Config.h"
+#include "Console.h"
+
+#include <atomic>
+#include <math.h>
+#include <inttypes.h>
+#include <stdio.h>
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/stream_buffer.h"
+#include "freertos/idf_additions.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "driver/i2s_std.h"
+#include "esp_timer.h"
+#include "hal/clk_tree_ll.h"
+
+static const char *TAG = "AudioOut";
+
+static constexpr uint32_t DEFAULT_RATE = 44100;
+static constexpr size_t IN_FRAME_BYTES = 4;                    // Input: 16-bit stereo
+static constexpr size_t STREAM_SIZE = 128 * 1024;              // ~740 ms at 44.1 kHz, in PSRAM
+static constexpr size_t STREAM_TRIGGER = 1024;
+static constexpr size_t CHUNK_FRAMES = 512;                    // One I2S write
+static constexpr uint32_t DMA_DESC_NUM = 8;
+static constexpr uint32_t DMA_FRAME_NUM = 256;                 // 8 x 256 frames = 46 ms at 44.1 kHz (16 KB)
+static constexpr UBaseType_t TASK_PRIORITY = 15;               // Above LVGL and WiFi: audio must not starve
+static constexpr uint32_t TASK_STACK = 4096;
+static constexpr float TONE_AMPLITUDE = 0.25f;                 // -12 dBFS
+static constexpr uint32_t MUTE_RAMP_MS = 5;                    // XSMT ramp: 104 samples = 3.25 ms at 32 kHz
+static constexpr uint32_t TONE_RAMP_MS = 20;                   // Test tone fade in / out
+static constexpr uint32_t FADE_OUT_MS = 5;                     // Last sample -> 0 when the stream stops (de-click)
+static constexpr uint32_t FADE_IN_MS = 2;                      // Start of the stream after a silence
+static constexpr uint32_t PREBUFFER_MS = 200;                  // Buffered before (re)starting after a silence
+static constexpr float DRIFT_TARGET_MS = 200.0f;               // Buffer level kept by the drift correction
+static constexpr float DRIFT_MAX_PPM = 300.0f;                 // Correction range (crystals: tens of ppm)
+// Slow loop on purpose: the level moves mostly with the source's bursts and the gaps between tracks (tens of ms),
+// while a real clock error of 50 ppm only moves it by 3 ms a minute. Measured on 2026-12-11 with KP = 10: the
+// correction swung between -300 and +90 ppm chasing those bursts.
+static constexpr float DRIFT_KP = 0.5f;                        // ppm per ms of level error (loop: ~30 min)
+static constexpr float DRIFT_KI = 0.001f;                      // ppm per ms.s (integral time ~8 min)
+static constexpr float DRIFT_TAU_S = 10.0f;                    // Mean buffer level
+static constexpr uint32_t DRIFT_PERIOD_MS = 500;
+static constexpr float DRIFT_SLEW_PPM = 1.0f;                  // Max change per period (2 ppm/s)
+static constexpr float VOLUME_RANGE_DB = 50.0f;                // AVRCP 1 -> -50 dB, 127 -> 0 dB (log taper)
+
+static i2s_chan_handle_t s_tx = nullptr;
+static StreamBufferHandle_t s_stream = nullptr;
+static bool s_running = false;
+
+static uint32_t s_rate = DEFAULT_RATE;                          // Writer task only
+static std::atomic<uint32_t> s_requested_rate{DEFAULT_RATE};
+static std::atomic<bool> s_flush_requested{false};
+static std::atomic<uint32_t> s_tone_hz{0};                      // 0: tone off
+static std::atomic<uint32_t> s_mclk_hz{0};                      // Real MCLK, read back from the driver
+
+static std::atomic<uint64_t> s_bytes_in{0};
+static std::atomic<uint64_t> s_bytes_dropped{0};
+static std::atomic<uint64_t> s_frames_out{0};
+static std::atomic<uint32_t> s_write_errors{0};
+static std::atomic<uint32_t> s_underruns{0};
+static std::atomic<uint32_t> s_peak_l{0}, s_peak_r{0};          // |sample| max since the last AudioOut_takePeaks
+static std::atomic<uint8_t> s_volume{127};                      // AVRCP scale
+static int64_t s_gain_q31 = (int64_t)1 << 31;                  // Gain at the end of the last chunk, Q31 (writer)
+
+// Drift correction (writer task, except the atomics)
+static uint32_t s_apll_odiv = 0, s_apll_base = 0, s_apll_set = 0;   // sdm numerator incl. the "4" (x65536)
+static uint32_t s_mclk_base = 0;                                    // MCLK at s_apll_base
+static float s_drift_ppm = 0, s_drift_i = 0, s_fill_avg = -1;
+static int64_t s_drift_last_us = 0, s_fill_last_us = 0;
+static std::atomic<int32_t> s_drift_mppm{0};                        // Applied correction, 1/1000 ppm
+static std::atomic<int32_t> s_fill_avg_ms10{0};                     // Mean level, 1/10 ms
+static std::atomic<bool> s_drift_auto{true};
+static std::atomic<int32_t> s_drift_manual_mppm{0};
+static std::atomic<uint32_t> s_rate_meas_mhz{0};                    // Output rate measured on the XTAL, mHz
+
+// Arrival of the PCM (AudioOut_write): longest gap since the last status, gaps over 100 ms (starvation from the
+// source or the radio link, not from the output)
+static int64_t s_last_write_us = 0;
+static std::atomic<uint32_t> s_gap_max_ms{0};
+static std::atomic<uint32_t> s_gaps_100ms{0};
+
+static int16_t s_in[CHUNK_FRAMES * 2];
+static int32_t s_out[CHUNK_FRAMES * 2];
+
+static i2s_std_clk_config_t clock_config(uint32_t rate)
+{
+    i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(rate);
+    clk.clk_src = I2S_CLK_SRC_APLL;
+    clk.mclk_multiple = I2S_MCLK_MULTIPLE_512;
+    return clk;
+}
+
+static void read_mclk(void)
+{
+    i2s_tuning_info_t info = {};
+    if (i2s_channel_tune_rate(s_tx, nullptr, &info) == ESP_OK) s_mclk_hz = (uint32_t)info.curr_mclk_hz;
+}
+
+// ============================================================================
+// Drift correction
+// ============================================================================
+
+// After each clock (re)configuration by the driver: the APLL setting becomes the reference
+static void apll_capture(void)
+{
+    uint32_t o_div, sdm0, sdm1, sdm2;
+    clk_ll_apll_get_config(&o_div, &sdm0, &sdm1, &sdm2);
+    s_apll_odiv = o_div;
+    s_apll_base = ((4 + sdm2) << 16) + (sdm1 << 8) + sdm0;
+    s_apll_set = s_apll_base;
+    s_mclk_base = s_mclk_hz.load();
+}
+
+// APLL at base x (1 + ppm): only the sigma-delta fraction moves, the I2S keeps running (fractional-N PLL, no
+// recalibration for a change of a few hundred ppm)
+static void apll_apply(float ppm)
+{
+    if (s_apll_base == 0) return;
+    const uint32_t t = (uint32_t)llround((double)s_apll_base * (1.0 + (double)ppm * 1e-6));
+    if (t == s_apll_set) return;
+    const uint32_t sdm = t - (4 << 16);
+    if ((sdm >> 16) > 63) return;
+    clk_ll_apll_set_config(s_apll_odiv, sdm & 0xFF, (sdm >> 8) & 0xFF, sdm >> 16);
+    s_apll_set = t;
+    s_mclk_hz = (uint32_t)llround((double)s_mclk_base * (double)t / (double)s_apll_base);
+    s_drift_mppm = (int32_t)llround(((double)t / (double)s_apll_base - 1.0) * 1e9);
+}
+
+// Output rate measured against the XTAL (esp_timer) over 10 s windows: checks what really reaches the DAC
+static void measure_rate(void)
+{
+    static int64_t t0 = 0;
+    static uint64_t f0 = 0;
+    const int64_t now = esp_timer_get_time();
+    const uint64_t f = s_frames_out.load();
+    if (t0 == 0 || now - t0 > 30000000) {   // Start, or a long stall
+        t0 = now;
+        f0 = f;
+        return;
+    }
+    if (now - t0 < 10000000) return;
+    s_rate_meas_mhz = (uint32_t)llround((double)(f - f0) * 1e9 / (double)(now - t0));
+    t0 = now;
+    f0 = f;
+}
+
+// Called by the writer task at each loop; playing: the stream flows (not a pause, not the tone)
+static void drift_update(bool playing)
+{
+    const int64_t now = esp_timer_get_time();
+    if (!s_drift_auto.load()) {
+        const float ppm = s_drift_manual_mppm.load() / 1000.0f;
+        if (ppm != s_drift_ppm) {
+            s_drift_ppm = ppm;
+            apll_apply(ppm);
+        }
+        s_fill_avg = -1;
+        return;
+    }
+    if (!playing) {
+        s_fill_avg = -1;   // Hold the correction; the mean restarts with the stream
+        return;
+    }
+    const float fill_ms = (float)xStreamBufferBytesAvailable(s_stream) * 1000.0f / IN_FRAME_BYTES / s_rate;
+    if (s_fill_avg < 0) {
+        s_fill_avg = fill_ms;
+        s_fill_last_us = now;
+        s_drift_last_us = now;
+        return;
+    }
+    const float dt = (float)(now - s_fill_last_us) * 1e-6f;
+    s_fill_last_us = now;
+    s_fill_avg += (fill_ms - s_fill_avg) * fminf(1.0f, dt / DRIFT_TAU_S);
+    s_fill_avg_ms10 = (int32_t)lroundf(s_fill_avg * 10.0f);
+    if (now - s_drift_last_us < (int64_t)DRIFT_PERIOD_MS * 1000) return;
+    const float period = (float)(now - s_drift_last_us) * 1e-6f;
+    s_drift_last_us = now;
+    // Buffer filling up: the source runs faster than us, speed the APLL up
+    const float err = s_fill_avg - DRIFT_TARGET_MS;
+    s_drift_i = fmaxf(-DRIFT_MAX_PPM, fminf(DRIFT_MAX_PPM, s_drift_i + DRIFT_KI * err * period));
+    float cmd = fmaxf(-DRIFT_MAX_PPM, fminf(DRIFT_MAX_PPM, DRIFT_KP * err + s_drift_i));
+    cmd = fmaxf(s_drift_ppm - DRIFT_SLEW_PPM, fminf(s_drift_ppm + DRIFT_SLEW_PPM, cmd));
+    s_drift_ppm = cmd;
+    apll_apply(cmd);
+}
+
+// ============================================================================
+// Writer task
+// ============================================================================
+
+static void apply_rate(uint32_t rate)
+{
+    Dac_mute(true);
+    vTaskDelay(pdMS_TO_TICKS(MUTE_RAMP_MS));
+    esp_err_t err = i2s_channel_disable(s_tx);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Impossible de désactiver l'I2S : %s", esp_err_to_name(err));
+        Dac_mute(false);
+        return;
+    }
+    Dac_setSampleRate(rate);
+    const i2s_std_clk_config_t clk = clock_config(rate);
+    err = i2s_channel_reconfig_std_clock(s_tx, &clk);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Impossible de passer l'I2S à %" PRIu32 " Hz : %s", rate, esp_err_to_name(err));
+    } else {
+        s_rate = rate;
+    }
+    err = i2s_channel_enable(s_tx);
+    if (err != ESP_OK) ESP_LOGE(TAG, "Impossible de réactiver l'I2S : %s", esp_err_to_name(err));
+    read_mclk();
+    apll_capture();
+    apll_apply(s_drift_ppm);   // Same source: same clock error at the new rate
+    ESP_LOGI(TAG, "I2S : %" PRIu32 " Hz, MCLK %" PRIu32 " Hz", s_rate, s_mclk_hz.load());
+    Dac_mute(false);
+}
+
+// Test tone in 32 bits; the phase follows from one chunk to the next. The gain moves towards target (0 or 1) by
+// linear steps over TONE_RAMP_MS: no click at start, stop or frequency change. Returns the gain at the end.
+static double make_tone(uint32_t freq_hz, double target)
+{
+    static double phase = 0, gain = 0;
+    const double step = 2.0 * M_PI * (double)freq_hz / (double)s_rate;
+    const double gain_step = 1000.0 / ((double)TONE_RAMP_MS * s_rate);
+    for (size_t i = 0; i < CHUNK_FRAMES; i++) {
+        if (gain < target) gain = fmin(target, gain + gain_step);
+        if (gain > target) gain = fmax(target, gain - gain_step);
+        const int32_t v = (int32_t)(gain * TONE_AMPLITUDE * 2147483647.0 * sin(phase));
+        s_out[2 * i] = v;
+        s_out[2 * i + 1] = v;
+        phase += step;
+        if (phase >= 2.0 * M_PI) phase -= 2.0 * M_PI;
+    }
+    if (gain == 0) phase = 0;   // Next start from zero crossing
+    return gain;
+}
+
+// Raised-cosine ramp from the last frame sent down to zero, written into s_out (de-click when the data stops
+// abruptly: underrun, flush, tone stopped). Returns the frames written.
+static size_t make_fade_out(const int32_t last[2])
+{
+    size_t frames = (size_t)s_rate * FADE_OUT_MS / 1000;
+    if (frames > CHUNK_FRAMES) frames = CHUNK_FRAMES;
+    for (size_t i = 0; i < frames; i++) {
+        const double g = 0.5 * (1.0 + cos(M_PI * (double)(i + 1) / (double)frames));   // 1 -> 0
+        s_out[2 * i] = (int32_t)(g * last[0]);
+        s_out[2 * i + 1] = (int32_t)(g * last[1]);
+    }
+    return frames;
+}
+
+// Raised-cosine fade-in over the first frames of s_out
+static void apply_fade_in(size_t frames)
+{
+    size_t n = (size_t)s_rate * FADE_IN_MS / 1000;
+    if (n > frames) n = frames;
+    for (size_t i = 0; i < n; i++) {
+        const double g = 0.5 * (1.0 - cos(M_PI * (double)(i + 1) / (double)(n + 1)));   // 0 -> 1
+        s_out[2 * i] = (int32_t)(g * s_out[2 * i]);
+        s_out[2 * i + 1] = (int32_t)(g * s_out[2 * i + 1]);
+    }
+}
+
+// Peaks of the chunk about to be sent (|INT32_MIN| clamped to INT32_MAX)
+static void update_peaks(size_t frames)
+{
+    uint32_t l = 0, r = 0;
+    for (size_t i = 0; i < frames; i++) {
+        const int32_t a = s_out[2 * i], b = s_out[2 * i + 1];
+        const uint32_t al = (a == INT32_MIN) ? INT32_MAX : (uint32_t)(a < 0 ? -a : a);
+        const uint32_t ar = (b == INT32_MIN) ? INT32_MAX : (uint32_t)(b < 0 ? -b : b);
+        if (al > l) l = al;
+        if (ar > r) r = ar;
+    }
+    uint32_t cur = s_peak_l.load();
+    while (l > cur && !s_peak_l.compare_exchange_weak(cur, l)) {}
+    cur = s_peak_r.load();
+    while (r > cur && !s_peak_r.compare_exchange_weak(cur, r)) {}
+}
+
+static double volume_gain(uint8_t v)
+{
+    if (v >= 127) return 1.0;
+    if (v == 0) return 0.0;
+    return pow(10.0, -VOLUME_RANGE_DB * (1.0 - v / 127.0) / 20.0);
+}
+
+// s_in (16 bits) -> s_out (32 bits) with the volume. Unity gain: bit-exact copy. Otherwise the gain moves linearly
+// from the previous value to the new one over the chunk (~12 ms): no zipper noise when the volume changes.
+// Fixed point on purpose: gain in Q31, 16 x 31-bit products in 64 bits, rounded to 32 bits. The first version used
+// double, emulated in software on this core: at 70 % volume it took enough CPU on core 0 to starve Bluedroid, and
+// the source skipped A2DP packets (11 a minute, 0 at unity gain; measured on 2026-12-11).
+static void apply_volume(size_t frames)
+{
+    const double target_d = volume_gain(s_volume.load());
+    const int64_t target = (int64_t)llround(target_d * 2147483648.0);   // Q31, 1.0 = 2^31
+    if (target_d == 1.0 && s_gain_q31 == ((int64_t)1 << 31)) {
+        for (size_t i = 0; i < frames * 2; i++) s_out[i] = (int32_t)s_in[i] << 16;
+        return;
+    }
+    const int64_t step = (target - s_gain_q31) / (int64_t)frames;
+    int64_t g = s_gain_q31;
+    for (size_t i = 0; i < frames; i++) {
+        g += step;
+        // x (16 bits) x g (Q31) = Q31 x 2^16 scale: >> 15 gives x << 16 times the gain, rounded
+        const int64_t l = ((int64_t)s_in[2 * i] * g + (1 << 14)) >> 15;
+        const int64_t r = ((int64_t)s_in[2 * i + 1] * g + (1 << 14)) >> 15;
+        s_out[2 * i] = (int32_t)(l > INT32_MAX ? INT32_MAX : l < INT32_MIN ? INT32_MIN : l);
+        s_out[2 * i + 1] = (int32_t)(r > INT32_MAX ? INT32_MAX : r < INT32_MIN ? INT32_MIN : r);
+    }
+    s_gain_q31 = target;
+}
+
+static void write_i2s(size_t frames)
+{
+    update_peaks(frames);
+    const size_t len = frames * 2 * sizeof(int32_t);
+    size_t done = 0;
+    while (done < len) {
+        size_t written = 0;
+        const esp_err_t err =
+            i2s_channel_write(s_tx, (const uint8_t *)s_out + done, len - done, &written, pdMS_TO_TICKS(200));
+        if (err != ESP_OK || written == 0) {
+            s_write_errors++;
+            break;
+        }
+        done += written;
+    }
+    s_frames_out += done / (2 * sizeof(int32_t));
+}
+
+static void writer_task(void *)
+{
+    bool flowing = false;           // The stream is playing (prebuffered, not flushed, not run dry)
+    int32_t last[2] = {0, 0};       // Last frame sent: start of the fade-out when the data stops
+    uint32_t tone_hz = 0;           // Tone being played (kept during its fade-out)
+    for (;;) {
+        measure_rate();
+        drift_update(flowing && s_tone_hz.load() == 0);
+        const uint32_t rate = s_requested_rate.load();
+        if (rate != s_rate) {
+            apply_rate(rate);       // DAC soft-muted during the change
+            s_flush_requested = true;   // PCM buffered at the old rate
+            last[0] = last[1] = 0;
+        }
+        if (s_flush_requested.exchange(false)) {
+            xStreamBufferReset(s_stream);
+            if (flowing && (last[0] != 0 || last[1] != 0)) write_i2s(make_fade_out(last));
+            last[0] = last[1] = 0;
+            flowing = false;
+        }
+
+        // Test tone: replaces the stream, with fade in / out
+        const uint32_t tone_req = s_tone_hz.load();
+        if (tone_req != 0) tone_hz = tone_req;
+        if (tone_hz != 0) {
+            if (flowing && (last[0] != 0 || last[1] != 0)) write_i2s(make_fade_out(last));   // Stream cut
+            flowing = false;
+            const double gain = make_tone(tone_hz, tone_req != 0 ? 1.0 : 0.0);
+            write_i2s(CHUNK_FRAMES);
+            last[0] = last[1] = 0;      // The tone ends at zero by itself
+            if (tone_req == 0 && gain == 0) tone_hz = 0;
+            xStreamBufferReset(s_stream);
+            continue;
+        }
+
+        // Stream: after a silence, wait for PREBUFFER_MS of PCM before starting (BT packets arrive in bursts)
+        if (!flowing) {
+            const size_t prebuffer = (size_t)s_rate * PREBUFFER_MS / 1000 * IN_FRAME_BYTES;
+            if (xStreamBufferBytesAvailable(s_stream) < prebuffer) {
+                vTaskDelay(pdMS_TO_TICKS(5));
+                continue;
+            }
+        }
+        // Short timeout to see the requests; with nothing to send, the DMA plays zeros (auto clear) and the
+        // PCM5122 goes to analog mute after 1024 zero samples
+        const size_t len = xStreamBufferReceive(s_stream, s_in, sizeof(s_in), pdMS_TO_TICKS(20));
+        const size_t frames = len / IN_FRAME_BYTES;   // Always whole frames (AudioOut_write)
+        if (frames == 0) {
+            // Ran dry while playing: underrun, smoothed to zero
+            if (flowing && !s_flush_requested.load()) s_underruns++;
+            if (last[0] != 0 || last[1] != 0) write_i2s(make_fade_out(last));
+            last[0] = last[1] = 0;
+            flowing = false;
+            continue;
+        }
+        apply_volume(frames);
+        if (!flowing) apply_fade_in(frames);
+        flowing = true;
+        last[0] = s_out[2 * (frames - 1)];
+        last[1] = s_out[2 * (frames - 1) + 1];
+        write_i2s(frames);
+    }
+}
+
+// ============================================================================
+// API
+// ============================================================================
+
+esp_err_t AudioOut_init(void)
+{
+    if (s_running) return ESP_OK;
+    if (I2S_BCK < 0 || I2S_LRCK < 0 || I2S_DOUT < 0) {
+        ESP_LOGE(TAG, "Broches I2S de %s non définies (Config.h) : sortie audio non démarrée", Dac_name());
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    esp_err_t err = Dac_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Init de %s : %s", Dac_name(), esp_err_to_name(err));
+        return err;
+    }
+
+    s_stream = xStreamBufferCreateWithCaps(STREAM_SIZE, STREAM_TRIGGER, MALLOC_CAP_SPIRAM);
+    if (s_stream == nullptr) return ESP_ERR_NO_MEM;
+
+    i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+    chan_cfg.dma_desc_num = DMA_DESC_NUM;
+    chan_cfg.dma_frame_num = DMA_FRAME_NUM;
+    chan_cfg.auto_clear_after_cb = true;   // Zeros, not the last buffer looping, when the data runs out
+    err = i2s_new_channel(&chan_cfg, &s_tx, nullptr);
+    if (err != ESP_OK) goto fail;
+
+    {
+        i2s_std_config_t std_cfg = {
+            .clk_cfg = clock_config(DEFAULT_RATE),
+            .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_STEREO),
+            .gpio_cfg = {
+                .mclk = (gpio_num_t)I2S_MCLK,
+                .bclk = (gpio_num_t)I2S_BCK,
+                .ws = (gpio_num_t)I2S_LRCK,
+                .dout = (gpio_num_t)I2S_DOUT,
+                .din = I2S_GPIO_UNUSED,
+                .invert_flags = {},
+            },
+        };
+        err = i2s_channel_init_std_mode(s_tx, &std_cfg);
+        if (err != ESP_OK) goto fail;
+    }
+    Dac_setSampleRate(DEFAULT_RATE);
+    err = i2s_channel_enable(s_tx);
+    if (err != ESP_OK) goto fail;
+    read_mclk();
+    apll_capture();
+
+    if (xTaskCreatePinnedToCore(writer_task, "audio_out", TASK_STACK, nullptr, TASK_PRIORITY, nullptr, 0) != pdPASS) {
+        err = ESP_ERR_NO_MEM;
+        goto fail;
+    }
+    s_running = true;
+    vTaskDelay(pdMS_TO_TICKS(MUTE_RAMP_MS));   // Clocks settled before the un-mute
+    Dac_mute(false);
+    ESP_LOGI(TAG, "%s : BCK=%d LRCK=%d DOUT=%d MCLK=%d, %" PRIu32 " Hz, MCLK %" PRIu32 " Hz, mots 32 bits",
+             Dac_name(), I2S_BCK, I2S_LRCK, I2S_DOUT, I2S_MCLK, s_rate, s_mclk_hz.load());
+    return ESP_OK;
+
+fail:
+    ESP_LOGE(TAG, "Init I2S : %s", esp_err_to_name(err));
+    if (s_tx != nullptr) {
+        i2s_del_channel(s_tx);
+        s_tx = nullptr;
+    }
+    if (s_stream != nullptr) {
+        vStreamBufferDeleteWithCaps(s_stream);
+        s_stream = nullptr;
+    }
+    return err;
+}
+
+bool AudioOut_isRunning(void) { return s_running; }
+
+size_t AudioOut_write(const void *pcm, size_t len)
+{
+    if (!s_running || pcm == nullptr) return 0;
+    s_bytes_in += len;
+    const int64_t now = esp_timer_get_time();
+    if (s_last_write_us != 0) {
+        const uint32_t gap = (uint32_t)((now - s_last_write_us) / 1000);
+        if (gap < 5000) {   // Longer: a pause, not a gap
+            if (gap > s_gap_max_ms.load()) s_gap_max_ms = gap;
+            if (gap >= 100) s_gaps_100ms++;
+        }
+    }
+    s_last_write_us = now;
+    // Whole frames only: a partial frame would swap left and right until the next flush. One producer at a time.
+    size_t n = xStreamBufferSpacesAvailable(s_stream);
+    if (n > len) n = len;
+    n -= n % IN_FRAME_BYTES;
+    if (n > 0) n = xStreamBufferSend(s_stream, pcm, n, 0);
+    if (n < len) s_bytes_dropped += len - n;
+    return n;
+}
+
+void AudioOut_setSampleRate(uint32_t rate_hz)
+{
+    if (rate_hz != 0) s_requested_rate = rate_hz;
+}
+
+void AudioOut_flush(void) { s_flush_requested = true; }
+
+uint32_t AudioOut_sampleRate(void) { return s_requested_rate.load(); }
+
+void AudioOut_setVolume(uint8_t avrcp_volume) { s_volume = avrcp_volume > 127 ? 127 : avrcp_volume; }
+
+uint8_t AudioOut_getVolume(void) { return s_volume.load(); }
+
+void AudioOut_toneStart(uint32_t freq_hz) { s_tone_hz = freq_hz; }
+
+void AudioOut_toneStop(void) { s_tone_hz = 0; }
+
+void AudioOut_printStatus(void)
+{
+    console_section("Sortie audio");
+    console_row("DAC", "%s", Dac_name());
+    console_row("État", "%s", s_running ? "en marche" : "arrêtée");
+    console_row("Broches I2S", "BCK %d, LRCK %d, DOUT %d, MCLK %d", I2S_BCK, I2S_LRCK, I2S_DOUT, I2S_MCLK);
+    if (!s_running) return;
+    const uint32_t mclk = s_mclk_hz.load();
+    console_row("Fréquence", "%" PRIu32 " Hz, mots 32 bits", s_rate);
+    const uint8_t vol = s_volume.load();
+    const double g = volume_gain(vol);
+    console_row("Volume", "%u / 127 (%.1f dB)", vol, g > 0 ? 20.0 * log10(g) : -120.0);
+    console_row("MCLK (APLL)", "%" PRIu32 " Hz (%" PRIu32 " fs, écart %+.1f ppm)", mclk, (mclk + s_rate / 2) / s_rate,
+                (double)mclk / (512.0 * s_rate) * 1e6 - 1e6);
+    console_row("Suivi de la source", "%s, %+.1f ppm, tampon moyen %.1f ms (cible %.0f)",
+                s_drift_auto.load() ? "auto" : "manuel", s_drift_mppm.load() / 1000.0,
+                s_fill_avg_ms10.load() / 10.0, (double)DRIFT_TARGET_MS);
+    const uint32_t meas = s_rate_meas_mhz.load();
+    if (meas != 0) {
+        console_row("Sortie mesurée", "%.3f Hz (%+.1f ppm / %" PRIu32 " Hz, sur le quartz, 10 s)", meas / 1000.0,
+                    (meas / 1000.0 / s_rate - 1.0) * 1e6, s_rate);
+    }
+    const uint32_t tone = s_tone_hz.load();
+    if (tone != 0) console_row("Son test", "%" PRIu32 " Hz", tone);
+    const size_t used = xStreamBufferBytesAvailable(s_stream);
+    console_row("Tampon", "%u / %u octets (%u ms)", (unsigned)used, (unsigned)STREAM_SIZE,
+                (unsigned)(used * 1000 / IN_FRAME_BYTES / s_rate));
+    console_row("Reçu", "%" PRIu64 " octets", s_bytes_in.load());
+    console_row("Perdu (tampon plein)", "%" PRIu64 " octets", s_bytes_dropped.load());
+    console_row("Envoyé à l'I2S", "%" PRIu64 " trames", s_frames_out.load());
+    console_row("Décrochages", "%" PRIu32, s_underruns.load());
+    console_row("Arrivées", "écart max %" PRIu32 " ms depuis le dernier état, %" PRIu32 " écarts >= 100 ms",
+                s_gap_max_ms.exchange(0), s_gaps_100ms.load());
+    console_row("Erreurs d'écriture", "%" PRIu32, s_write_errors.load());
+}
+
+void AudioOut_getStats(AudioOut_stats_t *st)
+{
+    *st = {};
+    st->running = s_running;
+    if (!s_running) return;
+    st->tone = s_tone_hz.load() != 0;
+    st->rate_hz = s_rate;
+    st->mclk_hz = s_mclk_hz.load();
+    st->drift_ppm = s_drift_mppm.load() / 1000.0f;
+    st->drift_auto = s_drift_auto.load();
+    st->buffer_ms = (uint32_t)(xStreamBufferBytesAvailable(s_stream) * 1000 / IN_FRAME_BYTES / s_rate);
+    st->buffer_max_ms = (uint32_t)(STREAM_SIZE * 1000 / IN_FRAME_BYTES / s_rate);
+    st->underruns = s_underruns.load();
+    st->dropped_bytes = s_bytes_dropped.load();
+    st->write_errors = s_write_errors.load();
+    st->volume = s_volume.load();
+    const double g = volume_gain(st->volume);
+    st->volume_db = g > 0 ? (float)(20.0 * log10(g)) : -120.0f;
+}
+
+static float peak_dbfs(uint32_t peak)
+{
+    if (peak == 0) return -120.0f;
+    const float db = 20.0f * log10f((float)peak / 2147483647.0f);
+    return db < -120.0f ? -120.0f : db;
+}
+
+void AudioOut_takePeaks(float *left_dbfs, float *right_dbfs)
+{
+    *left_dbfs = peak_dbfs(s_peak_l.exchange(0));
+    *right_dbfs = peak_dbfs(s_peak_r.exchange(0));
+}
+
+void AudioOut_setDrift(bool automatic, float ppm)
+{
+    if (!automatic) s_drift_manual_mppm = (int32_t)lroundf(fmaxf(-DRIFT_MAX_PPM, fminf(DRIFT_MAX_PPM, ppm)) * 1000.0f);
+    s_drift_auto = automatic;
+}

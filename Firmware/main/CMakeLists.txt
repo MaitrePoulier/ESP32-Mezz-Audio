@@ -1,31 +1,57 @@
+# Target: ESP32-S31 only (ESP32-S31-WROOM-3-N16R16V base board)
+if(CONFIG_AUDIO_MEZZ_PCM1794A)
+    message(FATAL_ERROR "Mezzanine PCM1794A : pilote pas encore écrit (menuconfig > Mezz Audio)")
+endif()
 idf_component_register(
     SRCS
-        "../Drivers/ADS1261/ads1261.c"
-        "../Drivers/ADS1261/hal.c"
-        "../Drivers/ADS1261/Jauges.cpp"
-        "LcdDriver.cpp"
-        "main.cpp"    
+        "main.cpp"
         "Console.cpp"
         "MyWifi.cpp"
         "ESP32.cpp"
         "GuiEngine.cpp"
-        # AJOUT DES FICHIERS DE L'INTERFACE SQUARELINE :
+        "LcdDriverS31.cpp"
+        "FuelGauge.cpp"     # MAX17055 on the touch I2C bus of the base board
+        "SdCard.cpp"        # µSD on SDMMC slot 0 (J4)
+        "WifiScreen.cpp"    # Event functions of the SquareLine Wifi screen
+        "AudioOut.cpp"      # I2S output to the DAC of the mezzanine
+        "BtAudio.cpp"       # Bluetooth A2DP sink
+        "AudioScreen.cpp"   # Home screen: the audio feed
+        "DacPcm5122.cpp"    # DAC driver of the Adafruit PCM5122 board (CONFIG_AUDIO_MEZZ_PCM5122)
+        # SquareLine-generated UI sources (lib/UI/CMakeLists.txt is not used: list a new export here)
+        "../lib/UI/screens/ui_Setting.c"
+        "../lib/UI/screens/ui_Wifi.c"
+        "../lib/UI/components/ui_comp_hook.c"
         "../lib/UI/ui.c"
         "../lib/UI/ui_helpers.c"
-        "../lib/UI/ui_events.cpp"
-        "../lib/UI/screens/ui_Screen1.c" # Ajoutez ici chaque écran créé (.c) s'il y en a d'autres
-        "../lib/UI/fonts/ui_font_Special.c"
+        "../lib/UI/images/ui_img_backnewtonteamsmall_png.c"
+        "../lib/UI/fonts/ui_font_Big.c"
+        "../lib/UI/fonts/ui_font_Huge.c"
+        "../lib/UI/fonts/ui_font_Medium.c"
+        "../lib/UI/fonts/ui_font_Number.c"
+        "../lib/UI/fonts/ui_font_Small.c"
 
     INCLUDE_DIRS
         "."
         "../lib/Config"
         "../lib/General"
         "../lib/UI"
-        "../Drivers/ADS1261"
     REQUIRES
         driver
-        esp_driver_i2s
+        esp_app_format
         esp_driver_gpio
+        esp_driver_i2s
+        esp_hal_clock       # APLL sigma-delta fraction for the drift correction (AudioOut.cpp)
+        bt
+        esp_driver_i2c
+        esp_driver_tsens
+        esp_lcd
+        esp_lcd_panel_io_additions
+        esp_lcd_st7701
+        esp_driver_ppa      # Rotation of the LVGL buffers into the frame buffer (LcdDriverS31.cpp)
+        esp_mm
+        esp_driver_sdmmc    # µSD card (SdCard.cpp)
+        sdmmc
+        fatfs
         esp_timer
         esp_wifi
         esp_event
@@ -34,9 +60,23 @@ idf_component_register(
         console
         esp_stdio
         vfs
-        esp_driver_spi  #Grace à lui, LVGL arrête de faire des erreurs sur les fichiers SPI
+        esp_driver_spi  # Needed by LVGL's SPI files
         lvgl
-        bt 
-        nvs_flash
-
 )
+
+if(CONFIG_LV_USE_PPA)
+    idf_component_get_property(LVGL_COMPONENT_LIB lvgl__lvgl COMPONENT_LIB)
+    target_link_libraries(${LVGL_COMPONENT_LIB} PRIVATE idf::esp_driver_ppa idf::esp_mm)
+    # LVGL's PPA backend assumes the P4 L2 cache symbol; S31 uses 64-byte L1 D-cache lines.
+    target_compile_definitions(${LVGL_COMPONENT_LIB} PRIVATE CONFIG_CACHE_L2_CACHE_LINE_SIZE=64)
+endif()
+
+# Aggregated LVGL profiler for the command "ui benchmark" (lib/LvProfiler), only if CONFIG_LV_USE_PROFILER=y
+# (with CONFIG_LV_USE_PROFILER_BUILTIN disabled and CONFIG_LV_PROFILER_INCLUDE="lv_prof_agg.h").
+# Compiled into LVGL, which calls it; --wrap=lv_obj_clean splits the measurements per scene.
+if(CONFIG_LV_USE_PROFILER)
+    idf_component_get_property(LVGL_PROF_LIB lvgl__lvgl COMPONENT_LIB)
+    target_include_directories(${LVGL_PROF_LIB} PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../lib/LvProfiler")
+    target_sources(${LVGL_PROF_LIB} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../lib/LvProfiler/LvProfiler.c")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=lv_obj_clean")
+endif()

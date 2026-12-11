@@ -16,3 +16,26 @@ menu "Example Configuration"
             reached, no more characters will be accepted by the console.
 
 endmenu
+
+menu "Mezz Audio"
+
+    choice AUDIO_MEZZ
+        prompt "Audio mezzanine"
+        default AUDIO_MEZZ_PCM5122
+        help
+            DAC board plugged on the base board. The I2S pins and the DAC driver follow this choice.
+
+        config AUDIO_MEZZ_PCM5122
+            bool "Adafruit PCM5122 (product 6421) on J5"
+
+        config AUDIO_MEZZ_PCM1794A
+            bool "ESP32-Mezz-Audio (PCM1794A) - driver not written yet"
+    endchoice
+
+    config AUDIO_BT_DEVICE_NAME
+        string "Bluetooth device name"
+        default "Mezz-Audio"
+        help
+            Name shown by the phone when it searches for Bluetooth devices.
+
+endmenu

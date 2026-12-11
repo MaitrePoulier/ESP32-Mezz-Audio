@@ -1,62 +1,74 @@
 #ifndef _GENERAL_H_
 #define _GENERAL_H_
-    // ESP32-WROOM-32E-N8R2
+    #include "sdkconfig.h"
     #include "esp_random.h"
 
-    //For the screen
-    //MHS4001 - ST7796S - 16 bits
-    #define SPI_FREQUENCY  80*1000000
+    // Time of day: SNTP server (over WiFi) and POSIX time zone (here: Montreal / Eastern time, with daylight saving)
+    #define SNTP_SERVER  "pool.ntp.org"
+    #define TIMEZONE     "EST5EDT,M3.2.0,M11.1.0"
 
-    #define SCREEN_WIDTH   480
-    #define SCREEN_HEIGHT  320
+    // ESP32-S31-WROOM-3-N16R16V
+    // ER-TFT043A1-1 including: ST7701S + CST3240
+    #define SCREEN_WIDTH   800
+    #define SCREEN_HEIGHT  480
 
-    #define LCD_HOST  SPI3_HOST
-    #define TFT_MISO  19
-    #define TFT_MOSI  23
-    #define TFT_SCLK  18
-    #define TFT_CS     5  // Chip select control pin
-    #define TFT_DC     4  // Data Command control pin
-    #define TFT_RST   33  // Reset pin (could connect to RST pin)
+    #define TOUCH_SDA 0
+    #define TOUCH_SCL 1
+    #define TOUCH_RST 2
+    #define TOUCH_INT 3
 
-    //XPT2046
-    #define TOUCH_CS   2  // Chip select pin (T_CS) of touch screen
+    #define LCD_SPI_CS  50
+    #define LCD_SPI_SCL 52
+    #define LCD_SPI_SDA 51
+    #define LCD_RST 49
+    #define LCD_BACKLIGHT_EN 60
 
-    //ADS1261B
-    //HSPI
-    #define JAUGES_HOST  SPI2_HOST
-    #define JAUGES_FREQUENCY 10*1000000
-    #define SPI_SCLK  14
-    #define SPI_MISO  12
-    #define SPI_MOSI  13
+    #define RGB_HSYNC 40
+    #define RGB_VSYNC 39
+    #define RGB_DE 38
+    #define RGB_PCLK 42
+    #define RGB_DATA0 4
+    #define RGB_DATA1 5
+    #define RGB_DATA2 6
+    #define RGB_DATA3 7
+    #define RGB_DATA4 8
+    #define RGB_DATA5 9
+    #define RGB_DATA6 10
+    #define RGB_DATA7 11
+    #define RGB_DATA8 12
+    #define RGB_DATA9 13
+    #define RGB_DATA10 14
+    #define RGB_DATA11 15
+    #define RGB_DATA12 16
+    #define RGB_DATA13 17
+    #define RGB_DATA14 18
+    #define RGB_DATA15 19
 
-    #define SPI_CS1   15
-    #define DataReady 34
-    #define SPI_CS2   26
-    #define SPI_CS3   25
-    #define SPI_CS4   27
-    #define SPI_CS5   32
+    // Audio mezzanine, chosen at build time (menuconfig > Mezz Audio)
+    #if CONFIG_AUDIO_MEZZ_PCM5122
+        // Adafruit PCM5122 I2S DAC (product 6421) plugged straight into J5, hardware mode (no I2C), DAC secondary:
+        // the S31 generates MCK (SCK), BCK and LRCK. With SCK present the PCM5122 PLL is off and the DAC runs from
+        // SCK (datasheet SLAS763C, 8.3.6.1 and 8.3.6.3): best jitter.
+        #define I2S_BCK   45
+        #define I2S_LRCK  43    // WSEL
+        #define I2S_DOUT  44    // DIN
+        #define I2S_MCLK  46    // MCK -> SCK
+        #define DAC_MUTE  47    // XSMT: low = soft mute (104-sample ramp), high = play
+        // Lout of the board lands on IO48 through J5. Never drive it: the output is 2.1 Vrms ground-centred
+        // (about -3 V peaks). The firmware keeps the pad disconnected (no input, no output, no pull).
+        #define DAC_LOUT_PIN 48
+    #elif CONFIG_AUDIO_MEZZ_PCM1794A
+        // ESP32-Mezz-Audio (KiCad): PCM1794A, 22.5792 / 24.576 MHz oscillators selected by the S31,
+        // OPA1612 / OPA1622. Driver not written yet.
+        #define I2S_BCK   -1
+        #define I2S_LRCK  -1
+        #define I2S_DOUT  -1
+        #define I2S_MCLK  -1    // REFCLK
+        #define DAC_MUTE  -1
+    #endif
 
 
-    //Define the random number source
+    // Random number source
     inline int32_t console_random(void){return esp_random();}
-
-    /* Standard 16-bit RGB565 Color Definitions */
-    #define RGB565_BLACK   0x0000
-    #define RGB565_WHITE   0xFFFF
-    #define RGB565_RED     0xF800
-    #define RGB565_GREEN   0x07E0
-    #define RGB565_BLUE    0x001F
-    #define RGB565_YELLOW  0xFFE0
-    #define RGB565_CYAN    0x07FF
-    #define RGB565_MAGENTA 0xF81F
-    #define RGB565_GRAY    0x7BEF
-    #define RGB565_ORANGE  0xFD20
-    #define RGB565_MAROON  0x7800
-    #define RGB565_PURPLE  0x780F
-    #define RGB565_OLIVE   0x7BE0
-    #define RGB565_NAVY    0x000F
-    #define RGB565_TEAL    0x03EF
-
-
 
 #endif
