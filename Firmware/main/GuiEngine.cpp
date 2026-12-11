@@ -341,13 +341,14 @@ static void update_backlight(lv_timer_t * timer)
 
 
 // =========================================================================
-// Game of Life (long press on the audio home screen)
+// Game of Life (second screen: swipe from the audio home screen)
 // =========================================================================
 
-// Started by a long press on the audio home screen (AudioScreen.cpp); it was the home screen of the Chargeur base.
-// Conway's Game of Life, taken from the Jauges project (an easter egg there). A press on it goes back to the audio
-// screen. Open grid of LIFE_CELL_PX px cells (160 x 96 on 800x480;
-// beyond the edges the cells are dead). Start (boot, Back button, automatic restart): one time in LIFE_CLOCK_ONE_IN,
+// Shown between the audio screen and System (horizontal swipes, see "Screen navigation"); it was the home screen of
+// the Chargeur base.
+// Conway's Game of Life, taken from the Jauges project (an easter egg there).
+// Open grid of LIFE_CELL_PX px cells (160 x 96 on 800x480;
+// beyond the edges the cells are dead). Start (screen shown, automatic restart): one time in LIFE_CLOCK_ONE_IN,
 // the date and time written as cells in the middle of the grid; otherwise one of the known patterns of life_patterns,
 // drawn at random but never the same twice in a row (the first start after boot is always a pattern). The seed is shown
 // frozen for LIFE_SEED_SHOW_MS. A banner at the bottom always shows the time, and the name of the pattern when the game
@@ -662,7 +663,7 @@ static void life_step_cb(lv_timer_t *timer)
 {
     life_t *l = s_life;
     if (l == NULL) return;
-    // Another screen was loaded without life_exit_cb (console "ui benchmark"): stop and delete
+    // Another screen was loaded without nav_go (console "ui benchmark"): stop and delete
     lv_obj_t *scr = lv_obj_get_screen(l->canvas);
     lv_display_t *disp = lv_display_get_default();
     if (lv_screen_active() != scr && disp->scr_to_load != scr) {
@@ -739,13 +740,7 @@ static lv_obj_t *life_stop(void)
     return scr;
 }
 
-static void life_exit_cb(lv_event_t * e)
-{
-    if (s_life == NULL) return;   // Exit already requested (animation in progress)
-    life_stop();
-    // Back to the audio screen; the game screen is deleted at the end of the animation
-    lv_screen_load_anim(AudioScreen_get(), LV_SCREEN_LOAD_ANIM_FADE_ON, 100, 0, true);
-}
+static void nav_gesture_cb(lv_event_t *e);
 
 static void life_show(void)
 {
@@ -787,7 +782,7 @@ static void life_show(void)
     l->seed_canvas = lv_canvas_create(scr);   // Never shown: used to draw the date and time
     lv_canvas_set_buffer(l->seed_canvas, l->seed_pixels, l->gw, l->gh, LV_COLOR_FORMAT_RGB565);
     lv_obj_set_hidden(l->seed_canvas, true);
-    lv_obj_add_event_cb(scr, life_exit_cb, LV_EVENT_CLICKED, NULL);   // A press goes back to the audio screen
+    lv_obj_add_event_cb(scr, nav_gesture_cb, LV_EVENT_GESTURE, NULL);
 
     // Bottom banner over the grid (hides its last rows, which are still computed)
     l->banner = lv_label_create(scr);
@@ -809,7 +804,7 @@ static void life_show(void)
 }
 
 // =========================================================================
-// Setting screen (Système): BATTERIE and SYSTÈME cards, time; its Back button goes back to the audio screen
+// Setting screen (Système): BATTERIE and SYSTÈME cards, time. No Back button (hidden): swipes change the screen
 // =========================================================================
 
 // SYSTÈME card, once at boot: 11 lines since 2026-12-10, which the SquareLine layout (84 px names column, 18 px line
@@ -885,11 +880,56 @@ static void setting_screen_load_cb(lv_event_t * e)
     if (ui_Label18 != NULL) lv_label_set_text(ui_Label18, values);
 }
 
-// Back button of Setting (BTN_Settings3): back to the audio home screen. Wired here: the SquareLine
-// export has no event on it.
-static void setting_back_cb(lv_event_t * e)
+// =========================================================================
+// Screen navigation: a horizontal swipe moves along Bluetooth (audio) - Game of Life - System (Setting), without
+// wrapping around. Finger towards the left: next screen; towards the right: previous one. The Wi-Fi screen is reached
+// from System (its own button) and comes back there. The Game of Life only exists while shown (created by life_show,
+// deleted when left).
+// =========================================================================
+
+enum { NAV_AUDIO = 0, NAV_LIFE, NAV_SYSTEM, NAV_COUNT };
+
+static int nav_current(void)
 {
-    AudioScreen_show(life_show);
+    lv_obj_t *scr = lv_screen_active();
+    if (scr != NULL && scr == AudioScreen_get()) return NAV_AUDIO;
+    if (life_is_running() && scr == lv_obj_get_screen(s_life->canvas)) return NAV_LIFE;
+    if (scr != NULL && scr == ui_Setting) return NAV_SYSTEM;
+    return -1;
+}
+
+static void nav_go(int to)
+{
+    const bool leaving_life = life_is_running();
+    if (leaving_life) life_stop();   // Its screen is deleted at the end of the animation (auto_del below)
+    switch (to) {
+        case NAV_AUDIO:
+            lv_screen_load_anim(AudioScreen_get(), LV_SCREEN_LOAD_ANIM_FADE_ON, 100, 0, leaving_life);
+            break;
+        case NAV_LIFE:
+            life_show();
+            break;
+        case NAV_SYSTEM:
+            if (ui_Setting != NULL) lv_screen_load_anim(ui_Setting, LV_SCREEN_LOAD_ANIM_FADE_ON, 100, 0, leaving_life);
+            break;
+    }
+}
+
+static void nav_gesture_cb(lv_event_t *e)
+{
+    lv_indev_t *indev = lv_indev_active();
+    if (indev == NULL) return;
+    lv_display_t *disp = lv_display_get_default();
+    if (disp->scr_to_load != NULL) return;   // Change already in progress
+    const int cur = nav_current();
+    if (cur < 0) return;
+    const lv_dir_t dir = lv_indev_get_gesture_dir(indev);
+    int to;
+    if (dir == LV_DIR_LEFT && cur + 1 < NAV_COUNT) to = cur + 1;
+    else if (dir == LV_DIR_RIGHT && cur > 0) to = cur - 1;
+    else return;
+    lv_indev_wait_release(indev);   // No click on the new screen at the end of the swipe
+    nav_go(to);
 }
 
 // Back button text: arrow + "Retour". LV_SYMBOL_LEFT does not exist in JetBrains Mono: copy of the label font with
@@ -1192,11 +1232,13 @@ void GuiEngine_init(void)
             back_labels_init();
             system_card_init();
             s_ui_timers[3] = WifiScreen_init();   // Wi-Fi screen: wifi_ui task (core 1) and its result timer
-            if (ui_BTN_Settings3 != NULL) lv_obj_add_event_cb(ui_BTN_Settings3, setting_back_cb, LV_EVENT_CLICKED, NULL);
+            if (ui_BTN_Settings3 != NULL) lv_obj_set_hidden(ui_BTN_Settings3, true);   // Back: swipes instead
             if (ui_Setting != NULL) {
                 lv_obj_add_event_cb(ui_Setting, setting_screen_load_cb, LV_EVENT_SCREEN_LOAD_START, NULL);
+                lv_obj_add_event_cb(ui_Setting, nav_gesture_cb, LV_EVENT_GESTURE, NULL);
             }
-            AudioScreen_show(life_show);   // Home screen: the audio feed (long press: Game of Life)
+            AudioScreen_show();   // Home screen: the audio feed
+            lv_obj_add_event_cb(AudioScreen_get(), nav_gesture_cb, LV_EVENT_GESTURE, NULL);
 
             // Hardware and screens ready: GuiEngine_init released
             xTaskNotifyGive((TaskHandle_t)pvParameters);

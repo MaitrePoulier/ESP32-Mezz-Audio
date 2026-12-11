@@ -18,6 +18,7 @@
 #include "lvgl.h"
 #include "display/lv_display_private.h"   // disp->inv_areas (current frame, triple buffering)
 
+#include <cinttypes>
 #include <cstdlib>
 
 // ESP32-S31 display: ER-TFT043A1-1 (ST7701S, 16-bit RGB) with CST3240 touch, backlight and screen sleep
@@ -150,10 +151,78 @@ static bool ppa_srm_done_cb(ppa_client_handle_t, ppa_event_data_t *, void *user_
     return false;
 }
 
+// Desync detector of the RGB output. When the bounce buffer ISR misses DMA EOF events (blocked for more than one
+// 40-line buffer, 800 us), its copy position no longer matches the line the DMA sends: the image stays shifted by a
+// multiple of 40 panel lines (a horizontal wrap of the landscape image), for good: on the S31 the IDF driver has no
+// restart path (esp_lcd_rgb_panel_restart and the VSYNC resync are ESP32-S3 only). Seen by the user 2026-12-11.
+// Detection: time from the LCD's VSYNC interrupt to the ISR's end of frame (frame buffer wrap). Constant while in
+// sync; it jumps by a multiple of 800 us on a desync. Logged once a second by rgb_watch_cb.
+static constexpr int32_t RGB_LINE_NS = 20000;         // 520 PCLK at 26 MHz
+static volatile int64_t s_vsync_us = 0;
+static volatile int32_t s_frame_us = 16520;          // VSYNC period, measured
+static volatile int32_t s_phase_us = -1;             // Accepted phase
+static volatile int32_t s_cand_us = 0;               // Candidate new phase
+static volatile uint8_t s_cand_n = 0;
+static volatile uint32_t s_desyncs = 0;
+static volatile int32_t s_shift_us = 0;              // Last jump
+
+static IRAM_ATTR bool rgb_vsync_cb(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *)
+{
+    const int64_t now = esp_timer_get_time();
+    const int64_t period = now - s_vsync_us;
+    if (period > 10000 && period < 25000) s_frame_us = (int32_t)period;
+    s_vsync_us = now;
+    return false;
+}
+
+// Circular distance between two phases within one frame
+static IRAM_ATTR int32_t phase_dist(int32_t a, int32_t b)
+{
+    int32_t d = (a - b) % s_frame_us;
+    if (d < 0) d += s_frame_us;
+    if (d > s_frame_us / 2) d -= s_frame_us;
+    return d;
+}
+
+static IRAM_ATTR void rgb_phase_check(void)
+{
+    if (s_vsync_us == 0) return;
+    const int32_t phase = (int32_t)((esp_timer_get_time() - s_vsync_us) % s_frame_us);
+    if (s_phase_us < 0) {
+        s_phase_us = phase;
+    } else if (abs(phase_dist(phase, s_phase_us)) <= 400) {
+        s_phase_us = phase;   // Follows the slow ISR latency changes
+        s_cand_n = 0;
+    } else if (s_cand_n != 0 && abs(phase_dist(phase, s_cand_us)) <= 400) {
+        s_cand_n = s_cand_n + 1;
+        if (s_cand_n >= 3) {   // New phase kept for 3 frames: desync
+            s_shift_us = phase_dist(phase, s_phase_us);
+            s_phase_us = phase;
+            s_cand_n = 0;
+            s_desyncs = s_desyncs + 1;
+        }
+    } else {
+        s_cand_us = phase;
+        s_cand_n = 1;
+    }
+}
+
+static void rgb_watch_cb(void *)
+{
+    static uint32_t seen = 0;
+    const uint32_t n = s_desyncs;
+    if (n == seen) return;
+    seen = n;
+    const int32_t lines = s_shift_us * 1000 / RGB_LINE_NS;
+    ESP_LOGW(TAG, "Écran désynchronisé (%" PRIu32 "e fois) : saut de %" PRId32 " us, environ %" PRId32 " lignes", n,
+             s_shift_us, lines);
+}
+
 // RGB driver ISR (bounce buffer refill): a new scan starts with the last queued buffer, the previous one is free
 static IRAM_ATTR bool rgb_frame_buf_complete_cb(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *)
 {
     s_scan_idx = s_queued_idx;
+    rgb_phase_check();
     return false;
 }
 
@@ -371,12 +440,22 @@ esp_err_t LcdDriver_init(void)
         ESP_RETURN_ON_ERROR(ppa_register_client(&ppa_config, &s_ppa_copy), TAG, "PPA copy client failed");
         esp_lcd_rgb_panel_event_callbacks_t rgb_cbs = {};
         rgb_cbs.on_frame_buf_complete = rgb_frame_buf_complete_cb;
+        rgb_cbs.on_vsync = rgb_vsync_cb;
         ESP_RETURN_ON_ERROR(esp_lcd_rgb_panel_register_event_callbacks(s_panel, &rgb_cbs, nullptr), TAG,
                             "RGB callbacks failed");
     }
     ppa_event_callbacks_t ppa_cbs = {};
     ppa_cbs.on_trans_done = ppa_srm_done_cb;
     ESP_RETURN_ON_ERROR(ppa_client_register_event_callbacks(s_ppa_srm, &ppa_cbs), TAG, "PPA SRM callback failed");
+
+    {
+        esp_timer_handle_t resync = nullptr;
+        esp_timer_create_args_t args = {};
+        args.callback = rgb_watch_cb;
+        args.name = "rgb_watch";
+        ESP_RETURN_ON_ERROR(esp_timer_create(&args, &resync), TAG, "RGB watch timer failed");
+        ESP_RETURN_ON_ERROR(esp_timer_start_periodic(resync, 1000 * 1000), TAG, "RGB watch timer failed");
+    }
 
     gpio_config_t backlight = {};
     backlight.pin_bit_mask = 1ULL << LCD_BACKLIGHT_EN;

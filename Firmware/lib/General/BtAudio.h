@@ -17,9 +17,10 @@ esp_err_t BtAudio_init(void);   // Controller + Bluedroid + A2DP sink. Call from
 void BtAudio_printStatus(void); // Console
 
 // Quality of the source stream, from its bit rate (measured on the received frames when known, otherwise the
-// negotiated maximum). Thresholds per codec: SBC / AAC.
+// negotiated maximum; AAC VBR: the highest 1 s window of the stream). Thresholds per codec: SBC / AAC.
 typedef enum {
     BT_QUALITY_UNKNOWN = 0,
+    // AAC VBR (peak 1 s window): basse < 110, moyenne 110..149, haute 150..179, très haute >= 180
     BT_QUALITY_LOW,             // SBC < 230 kb/s;          AAC < 128 kb/s
     BT_QUALITY_MEDIUM,          // SBC 230..319 (bitpool 35, 237 kb/s, A2DP "middle quality"); AAC 128..191
     BT_QUALITY_HIGH,            // SBC 320..449 (bitpool 53, 328 kb/s, A2DP "high quality");   AAC 192..255
@@ -44,6 +45,8 @@ typedef struct {
     char codec_short[32];       // Short form for the screen: "SBC bitpool 53/58", "AAC LC VBR"
     uint32_t codec_kbps;        // Bit rate: measured on the received frames, else the negotiated max (0: unknown)
     bool codec_kbps_measured;   // codec_kbps measured on the stream (true) or negotiated maximum (false)
+    uint32_t codec_peak_kbps;   // Highest 1 s window since the stream started (0: none yet)
+    bool codec_vbr;             // AAC VBR: the rating uses codec_peak_kbps (the rate follows the music)
     uint8_t codec_quality;      // BtAudio_quality_t
     uint8_t sbc_bitpool;        // SBC: bitpool of the last frame received (0: unknown)
     uint8_t sbc_max_bitpool;    // SBC: negotiated maximum

@@ -826,6 +826,69 @@ static const command_t bt_cmd = {"bt", "Bluetooth: state, signal strength, TX po
                                  0, nullptr};
 
 // ============================================================================
+// cpu
+// ============================================================================
+
+// CPU time per task over a window (FreeRTOS run-time stats, esp_timer clock in us). The load of a core is 100 % minus
+// its idle task. Unpinned tasks are listed with core "-".
+static int cmd_cpu(int argc, char **argv) {
+    int seconds = 5;
+    if (argc >= 2) {
+        seconds = atoi(argv[1]);
+        if (seconds < 1 || seconds > 60) return USAGE_ERROR;
+    }
+    const UBaseType_t max = uxTaskGetNumberOfTasks() + 8;
+    TaskStatus_t *a = (TaskStatus_t *)heap_caps_malloc_prefer(2 * max * sizeof(TaskStatus_t), 2, MALLOC_CAP_SPIRAM,
+                                                              MALLOC_CAP_DEFAULT);
+    if (a == nullptr) return 1;
+    TaskStatus_t *b = a + max;
+    configRUN_TIME_COUNTER_TYPE t0 = 0, t1 = 0;
+    const UBaseType_t na = uxTaskGetSystemState(a, max, &t0);
+    printf("Mesure sur %d s...\n", seconds);
+    vTaskDelay(pdMS_TO_TICKS(seconds * 1000));
+    const UBaseType_t nb = uxTaskGetSystemState(b, max, &t1);
+    const double elapsed = (double)(configRUN_TIME_COUNTER_TYPE)(t1 - t0);   // us, one core
+
+    console_section("Charge CPU par tâche (% d'un cœur)");
+    double idle[2] = {0, 0};
+    for (UBaseType_t i = 0; i < nb; i++) {
+        configRUN_TIME_COUNTER_TYPE before = 0;
+        bool found = false;
+        for (UBaseType_t j = 0; j < na && !found; j++) {
+            if (a[j].xHandle == b[i].xHandle) {
+                before = a[j].ulRunTimeCounter;
+                found = true;
+            }
+        }
+        if (!found) continue;   // Created during the window
+        const double pct = 100.0 * (double)(configRUN_TIME_COUNTER_TYPE)(b[i].ulRunTimeCounter - before) / elapsed;
+        const BaseType_t core = xTaskGetCoreID(b[i].xHandle);
+        if (strncmp(b[i].pcTaskName, "IDLE", 4) == 0 && (core == 0 || core == 1)) {
+            idle[core] = pct;
+            continue;
+        }
+        if (pct < 0.05) continue;
+        char where[8];
+        if (core == 0 || core == 1) snprintf(where, sizeof(where), "%d", (int)core);
+        else strlcpy(where, "-", sizeof(where));
+        console_row(b[i].pcTaskName, "%5.1f %%  cœur %s, priorité %u", pct, where, (unsigned)b[i].uxCurrentPriority);
+    }
+    console_section("Charge des cœurs");
+    console_row("Cœur 0", "%5.1f %%", 100.0 - idle[0]);
+    console_row("Cœur 1", "%5.1f %%", 100.0 - idle[1]);
+    printf("\n");
+    free(a);
+    return 0;
+}
+
+static const subcmd_t cpu_subs[] = {
+    {"load", "[s]", 0, 1, &cmd_cpu,
+     "CPU time of each task and load of each core over s seconds (1 to 60, default 5)."},
+};
+static const command_t cpu_cmd = {"cpu", "CPU load per task and per core (FreeRTOS run-time stats).", cpu_subs,
+                                  COUNT_OF(cpu_subs), 0, nullptr};
+
+// ============================================================================
 // COMMAND REGISTRATION AND INTERACTIVE CONSOLE (REPL)
 // ============================================================================
 
@@ -839,6 +902,7 @@ void register_custom_commands(void) {
     register_command(&bl_cmd);
     register_command(&audio_cmd);
     register_command(&bt_cmd);
+    register_command(&cpu_cmd);
 }
 
 static esp_console_repl_t *s_repl = NULL;

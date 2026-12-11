@@ -1,7 +1,7 @@
 // Home screen: the audio feed.
 //
-// Built in code (not SquareLine) and kept for the whole run: shown at boot and by the Back button of Setting.
-// A press opens Setting; a long press starts the Game of Life (kept from the Chargeur base).
+// Built in code (not SquareLine) and kept for the whole run: shown at boot. First of the screens changed by a
+// horizontal swipe (GuiEngine: Bluetooth - Game of Life - System).
 // Refresh: VU meters every 50 ms, texts (and the Bluetooth signal) every 200 ms and only when they change (lv_label_set_text redraws even with
 // the same text), and only while the screen is displayed: the UI stays light for the audio path.
 // Fonts: ui_font_Big / Medium / Small hold Latin-1 (accents); ui_font_Huge and ui_font_Number are ASCII only.
@@ -24,6 +24,7 @@ static constexpr uint32_t TEXT_EVERY = 4;          // Texts: every 4 VU periods 
 static constexpr int32_t VU_MIN_DB = -60;
 static constexpr int32_t VU_H = 18;              // Bar height
 static constexpr float VU_FALL_DB = 1.5f;          // Fall per period (30 dB/s)
+static constexpr float VU_HOT_DB = -6.0f;          // Bar in red (COLOR_WARN) above this level
 static constexpr uint32_t PEAK_HOLD_TICKS = 30;    // 1.5 s
 
 static constexpr uint32_t COLOR_BG = 0x000000;
@@ -42,6 +43,7 @@ typedef struct {
     float level_db;
     float hold_db;
     uint32_t hold_ticks;
+    bool hot;            // Indicator drawn in COLOR_WARN (level above VU_HOT_DB)
 } vu_t;
 
 static lv_obj_t *s_scr = NULL;
@@ -53,7 +55,6 @@ static lv_obj_t *s_buffer_bar;
 static vu_t s_vu[2];
 static lv_timer_t *s_timer = NULL;
 static uint32_t s_tick = 0;
-static void (*s_on_long_press)(void) = NULL;
 
 static void set_text(lv_obj_t *label, const char *text)
 {
@@ -180,9 +181,8 @@ static void vu_create(vu_t *vu, lv_obj_t *parent, int32_t y, const char *name)
     lv_obj_set_style_radius(vu->bar, 4, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(vu->bar, lv_color_hex(0x262C34), LV_PART_MAIN);
     lv_obj_set_style_bg_color(vu->bar, lv_color_hex(COLOR_PLAY), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_grad_color(vu->bar, lv_color_hex(COLOR_WARN), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_grad_dir(vu->bar, LV_GRAD_DIR_HOR, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_main_stop(vu->bar, 170, LV_PART_INDICATOR);
+    // Solid colour, red near full scale (vu_update). No gradient: a horizontal gradient on these two bars took
+    // about 75 ms per frame of LVGL rendering (8 FPS, core 1 at 99 %; 2026-12-11), against about 1 ms solid.
     lv_obj_set_clickable(vu->bar, false);
 
     vu->peak = lv_obj_create(parent);
@@ -218,6 +218,11 @@ static void vu_update(vu_t *vu, float peak_db)
 
     const int32_t v = (int32_t)lroundf(vu->level_db);
     if (lv_bar_get_value(vu->bar) != v) lv_bar_set_value(vu->bar, v, LV_ANIM_OFF);
+    const bool hot = vu->level_db > VU_HOT_DB;
+    if (hot != vu->hot) {
+        vu->hot = hot;
+        lv_obj_set_style_bg_color(vu->bar, lv_color_hex(hot ? COLOR_WARN : COLOR_PLAY), LV_PART_INDICATOR);
+    }
 
     const bool show = vu->hold_db > VU_MIN_DB;
     if (show) {
@@ -375,8 +380,14 @@ static void update_texts(void)
                 snprintf(khz, sizeof(khz), "%" PRIu32 ",%" PRIu32, bt.rate_hz / 1000, (bt.rate_hz % 1000) / 100);
             }
             // Measured bit rate while playing, else the negotiated maximum ("max")
-            snprintf(text, sizeof(text), "%s, %s%" PRIu32 " kb/s, 16 bits %s kHz : %s", bt.codec_short,
-                     bt.codec_kbps_measured ? "" : "max ", bt.codec_kbps, khz, BtAudio_qualityName(bt.codec_quality));
+            // AAC VBR: the rating comes from the peak, shown next to the current rate
+            char peak[24] = "";
+            if (bt.codec_vbr && bt.codec_peak_kbps != 0) {
+                snprintf(peak, sizeof(peak), " (pointe %" PRIu32 ")", bt.codec_peak_kbps);
+            }
+            snprintf(text, sizeof(text), "%s, %s%" PRIu32 " kb/s%s, 16 bits %s kHz : %s", bt.codec_short,
+                     bt.codec_kbps_measured ? "" : "max ", bt.codec_kbps, peak, khz,
+                     BtAudio_qualityName(bt.codec_quality));
             set_text(s_val_codec, text);
         } else {
             set_text(s_val_codec, bt.codec[0] ? bt.codec : "-");
@@ -422,25 +433,12 @@ static void timer_cb(lv_timer_t *)
     if (s_tick++ % TEXT_EVERY == 0) update_texts();
 }
 
-static void clicked_cb(lv_event_t *)
-{
-    if (ui_Setting != NULL) lv_screen_load_anim(ui_Setting, LV_SCREEN_LOAD_ANIM_FADE_ON, 100, 0, false);
-}
-
-static void long_pressed_cb(lv_event_t *e)
-{
-    lv_indev_wait_release(lv_indev_active());   // No click after the long press
-    if (s_on_long_press != NULL) s_on_long_press();
-}
-
 static void create(void)
 {
     s_scr = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(s_scr, lv_color_hex(COLOR_BG), 0);
     lv_obj_set_style_bg_opa(s_scr, LV_OPA_COVER, 0);
     lv_obj_set_scrollable(s_scr, false);
-    lv_obj_add_event_cb(s_scr, clicked_cb, LV_EVENT_SHORT_CLICKED, NULL);
-    lv_obj_add_event_cb(s_scr, long_pressed_cb, LV_EVENT_LONG_PRESSED, NULL);
     const int32_t big_h = lv_font_get_line_height(&ui_font_Big);
     const int32_t medium_h = lv_font_get_line_height(&ui_font_Medium);
 
@@ -512,16 +510,15 @@ static void create(void)
     vu_create(&s_vu[0], vu, 0, "G");
     vu_create(&s_vu[1], vu, VU_H + 6, "D");
 
-    lv_obj_t *hint = label(s_scr, &ui_font_Small, COLOR_DIM, "Toucher : Système    Appui long : Jeu de la vie");
+    lv_obj_t *hint = label(s_scr, &ui_font_Small, COLOR_DIM, "Glisser à gauche ou à droite : changer d'écran");
     lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -6);
 
     s_timer = lv_timer_create(timer_cb, VU_PERIOD_MS, NULL);
     update_texts();
 }
 
-void AudioScreen_show(void (*on_long_press)(void))
+void AudioScreen_show(void)
 {
-    s_on_long_press = on_long_press;
     if (s_scr == NULL) create();
     if (lv_screen_active() != s_scr) lv_screen_load_anim(s_scr, LV_SCREEN_LOAD_ANIM_FADE_ON, 100, 0, false);
 }

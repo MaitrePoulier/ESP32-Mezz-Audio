@@ -11,8 +11,8 @@ extern "C" {
 #endif
 
 // Creates the screen once (objects in PSRAM like the SquareLine screens) and loads it.
-// on_long_press: called on a long press (GuiEngine starts the Game of Life), may be NULL.
-void AudioScreen_show(void (*on_long_press)(void));
+// Screen changes (swipes) are handled by GuiEngine.
+void AudioScreen_show(void);
 lv_obj_t *AudioScreen_get(void);   // NULL before the first AudioScreen_show
 
 #ifdef __cplusplus

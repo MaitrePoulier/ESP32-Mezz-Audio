@@ -91,6 +91,8 @@ static char s_codec_short[32] = "";
 static std::atomic<uint8_t> s_codec_type{BT_CODEC_NONE};
 static std::atomic<uint32_t> s_codec_max_kbps{0};   // Negotiated maximum (SBC: at the max bitpool)
 static std::atomic<uint32_t> s_stream_kbps{0};      // Measured on the received frames (bt_dec task)
+static std::atomic<uint32_t> s_stream_peak_kbps{0}; // Highest 1 s window since the stream started (VBR rating)
+static std::atomic<bool> s_aac_vbr{false};
 static std::atomic<uint8_t> s_sbc_bitpool{0};       // Bitpool of the last SBC frame received
 static std::atomic<uint8_t> s_sbc_max_bitpool{0};
 static std::atomic<uint32_t> s_dec_frames{0}, s_dec_errors{0}, s_dec_drops{0};
@@ -208,12 +210,18 @@ static void aac_describe(const esp_a2d_mcc_t *mcc, char *out, size_t size)
 // setting of the A2DP spec; 237 kb/s = bitpool 35, its "middle quality"; 450 kb/s and more: SBC XQ class (dual
 // channel, high bitpool). AAC: 256 kb/s and more is what Apple and Android send at best (transparent for most
 // listeners); 128 kb/s and less is audibly degraded.
-static uint8_t quality_of(uint8_t codec, uint32_t kbps)
+static uint8_t quality_of(uint8_t codec, uint32_t kbps, bool vbr)
 {
     if (kbps == 0) return BT_QUALITY_UNKNOWN;
     if (codec == BT_CODEC_SBC) {
         return kbps >= 450 ? BT_QUALITY_VERY_HIGH : kbps >= 320 ? BT_QUALITY_HIGH
              : kbps >= 230 ? BT_QUALITY_MEDIUM : BT_QUALITY_LOW;
+    }
+    if (codec == BT_CODEC_AAC && vbr) {
+        // VBR, rated on the peak 1 s window: fdk-aac's top VBR mode (5, PipeWire's and Android's encoder: 96..112
+        // kb/s per channel nominal) peaked at 185..230 kb/s in the tests; mode 4 is about 2/3 of that (estimate)
+        return kbps >= 180 ? BT_QUALITY_VERY_HIGH : kbps >= 150 ? BT_QUALITY_HIGH
+             : kbps >= 110 ? BT_QUALITY_MEDIUM : BT_QUALITY_LOW;
     }
     if (codec == BT_CODEC_AAC) {
         return kbps >= 256 ? BT_QUALITY_VERY_HIGH : kbps >= 192 ? BT_QUALITY_HIGH
@@ -383,6 +391,7 @@ static void dec_window_reset(void)
     s_win_samples = 0;
     s_win_busy_us = 0;
     s_stream_kbps = 0;
+    s_stream_peak_kbps = 0;
     s_sbc_bitpool = 0;
     s_dec_load = 0;
 }
@@ -480,7 +489,9 @@ static void dec_data(const esp_a2d_audio_buff_t *buf)
     s_win_bytes += buf->data_len;
     s_win_samples += frames_out;
     if (rate != 0 && s_win_samples >= rate) {
-        s_stream_kbps = (uint32_t)((s_win_bytes * 8 * rate / s_win_samples + 500) / 1000);
+        const uint32_t kbps = (uint32_t)((s_win_bytes * 8 * rate / s_win_samples + 500) / 1000);
+        s_stream_kbps = kbps;
+        if (kbps > s_stream_peak_kbps.load()) s_stream_peak_kbps = kbps;
         const int64_t audio_us = (int64_t)(s_win_samples * 1000000 / rate);
         s_dec_load = (uint8_t)(s_win_busy_us * 100 / audio_us);
         s_win_bytes = 0;
@@ -654,6 +665,7 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
             } else if (mcc->type == ESP_A2D_MCT_M24) {
                 aac_describe(mcc, codec, sizeof(codec));
                 s_codec_type = BT_CODEC_AAC;
+                s_aac_vbr = mcc->cie.m24_info.vbr != 0;
                 set_text(s_codec_short, sizeof(s_codec_short),
                          mcc->cie.m24_info.vbr ? "AAC LC VBR" : "AAC LC");
             } else {
@@ -1092,9 +1104,13 @@ void BtAudio_printStatus(void)
     console_row("Lecture", "%s", st.playing ? "en cours" : "suspendue");
     if (st.rate_hz != 0) {
         console_row("Flux", "%s, %" PRIu32 " Hz", st.codec, st.rate_hz);
-        console_row("Qualité de la source", "%s : %s, %" PRIu32 " kb/s %s, 16 bits",
+        char peak[64] = "";
+        if (st.codec_vbr && st.codec_peak_kbps != 0) {
+            snprintf(peak, sizeof(peak), " (pointe %" PRIu32 " kb/s, base de la note)", st.codec_peak_kbps);
+        }
+        console_row("Qualité de la source", "%s : %s, %" PRIu32 " kb/s %s%s, 16 bits",
                     BtAudio_qualityName(st.codec_quality), st.codec_short, st.codec_kbps,
-                    st.codec_kbps_measured ? "mesurés" : "(maximum négocié)");
+                    st.codec_kbps_measured ? "mesurés" : "(maximum négocié)", peak);
         console_row("Décodeur", "%" PRIu32 " paquets, %" PRIu32 " erreurs, %" PRIu32 " perdus (file pleine), "
                     "charge %u %%", st.dec_frames, st.dec_errors, st.dec_queue_drops, st.dec_load_pct);
     }
@@ -1139,7 +1155,12 @@ void BtAudio_getStatus(BtAudio_status_t *st)
     const uint32_t measured = st->playing ? s_stream_kbps.load() : 0;
     st->codec_kbps_measured = measured != 0;
     st->codec_kbps = measured != 0 ? measured : s_codec_max_kbps.load();
-    st->codec_quality = quality_of(st->codec_type, st->codec_kbps);
+    st->codec_peak_kbps = st->playing ? s_stream_peak_kbps.load() : 0;
+    st->codec_vbr = st->codec_type == BT_CODEC_AAC && s_aac_vbr.load();
+    // VBR: the rate follows the music (a quiet passage needs fewer bits at the same encoder quality); the highest
+    // 1 s window since the stream started shows what the encoder spends on demanding passages
+    const bool by_peak = st->codec_vbr && st->codec_peak_kbps != 0;
+    st->codec_quality = quality_of(st->codec_type, by_peak ? st->codec_peak_kbps : st->codec_kbps, by_peak);
     st->sbc_bitpool = st->playing ? s_sbc_bitpool.load() : 0;
     st->sbc_max_bitpool = s_sbc_max_bitpool.load();
     st->dec_frames = s_dec_frames.load();
