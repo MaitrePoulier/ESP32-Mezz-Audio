@@ -15,7 +15,9 @@ idf_component_register(
         "WifiScreen.cpp"    # Event functions of the SquareLine Wifi screen
         "AudioOut.cpp"      # I2S output to the DAC of the mezzanine
         "BtAudio.cpp"       # Bluetooth A2DP sink
-        "AudioScreen.cpp"   # Home screen: the audio feed
+        "AudioScreen.cpp"   # Bluetooth screen: the audio feed in detail
+        "PlayerScreen.cpp"  # Home screen: player, volume, spectrum
+        "UiWidgets.cpp"     # Pieces shared by the audio screens
         "DacPcm5122.cpp"    # DAC driver of the Adafruit PCM5122 board (CONFIG_AUDIO_MEZZ_PCM5122)
         # SquareLine-generated UI sources (lib/UI/CMakeLists.txt is not used: list a new export here)
         "../lib/UI/screens/ui_Setting.c"

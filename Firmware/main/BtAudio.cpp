@@ -82,6 +82,7 @@ static std::atomic<uint32_t> s_track_length{UNKNOWN};
 static std::atomic<uint32_t> s_track_pos{UNKNOWN};
 static std::atomic<TickType_t> s_track_pos_tick{0};   // When the position was received
 static std::atomic<bool> s_player_playing{false};      // Play status of the phone's player
+static std::atomic<bool> s_vol_ntf_registered{false};  // The phone waits for our volume changes (AVRCP notification)
 
 // Texts written by the BTC task, read by the UI and the console
 static portMUX_TYPE s_text_lock = portMUX_INITIALIZER_UNLOCKED;
@@ -109,6 +110,9 @@ typedef enum {
     REQ_CT_PLAY_STATUS,     // Length, position
     REQ_TG_VOLUME_INTERIM,  // Answer the phone's registration for volume changes
     REQ_REGISTER_SEPS,      // A2DP sink ready: register our AAC and SBC stream endpoints
+    REQ_CT_PASSTHROUGH,     // param: AVRCP key (play, pause, next, previous), sent pressed then released
+    REQ_TG_VOLUME_CHANGED,  // Volume changed on the board: tell the phone (if it registered for it)
+    REQ_SET_DELAY,          // param: sample rate; A2DP delay report = AudioOut_latencyMs (the source delays its video)
 } req_type_t;
 typedef struct {
     req_type_t type;
@@ -680,12 +684,24 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
             ESP_LOGI(TAG, "Flux %s, %" PRIu32 " Hz", codec, rate);
             s_rate = rate;
             dec_post(DEC_CONFIG, mcc);   // The decoder task sets the output rate, in order with the data
+            post(REQ_SET_DELAY, rate);
             break;
         }
         case ESP_A2D_PROF_STATE_EVT:
             ESP_LOGI(TAG, "Profil A2DP %s",
                      param->a2d_prof_stat.init_state == ESP_A2D_INIT_SUCCESS ? "prêt" : "arrêté");
-            if (param->a2d_prof_stat.init_state == ESP_A2D_INIT_SUCCESS) post(REQ_REGISTER_SEPS);
+            if (param->a2d_prof_stat.init_state == ESP_A2D_INIT_SUCCESS) {
+                post(REQ_REGISTER_SEPS);
+                post(REQ_SET_DELAY, 44100);
+            }
+            break;
+        case ESP_A2D_SNK_SET_DELAY_VALUE_EVT:
+            ESP_LOGI(TAG, "Retard annoncé à la source : %u ms%s", param->a2d_set_delay_value_stat.delay_value / 10,
+                     param->a2d_set_delay_value_stat.set_state == ESP_A2D_SET_SUCCESS ? "" : " (refusé)");
+            break;
+        case ESP_A2D_SNK_PSC_CFG_EVT:
+            ESP_LOGI(TAG, "Annonce du retard %s par la source",
+                     (param->a2d_psc_cfg_stat.psc_mask & ESP_A2D_PSC_DELAY_RPT) ? "acceptée" : "non prise en charge");
             break;
         case ESP_A2D_SEP_REG_STATE_EVT:
             if (param->a2d_sep_reg_stat.reg_state == ESP_A2D_SEP_REG_SUCCESS) {
@@ -776,6 +792,7 @@ static void avrc_tg_cb(esp_avrc_tg_cb_event_t event, esp_avrc_tg_cb_param_t *par
             } else {
                 s_tg_hdl = ESP_AVRC_INVALID_CONN_HDL;
                 s_abs_volume = false;
+                s_vol_ntf_registered = false;
             }
             break;
         case ESP_AVRC_TG_SET_ABSOLUTE_VOLUME_CMD_EVT:
@@ -786,6 +803,7 @@ static void avrc_tg_cb(esp_avrc_tg_cb_event_t event, esp_avrc_tg_cb_param_t *par
         case ESP_AVRC_TG_REGISTER_NOTIFICATION_EVT:
             if (param->reg_ntf.event_id == ESP_AVRC_RN_VOLUME_CHANGE) {
                 s_abs_volume = true;
+                s_vol_ntf_registered = true;
                 post(REQ_TG_VOLUME_INTERIM);
             }
             break;
@@ -943,6 +961,23 @@ static void handle(const req_t &r)
         }
         case REQ_REGISTER_SEPS:
             register_seps();
+            break;
+        case REQ_SET_DELAY:
+            esp_a2d_sink_set_delay_value((uint16_t)(AudioOut_latencyMs(r.param) * 10));
+            break;
+        case REQ_CT_PASSTHROUGH:
+            if (ct != ESP_AVRC_INVALID_CONN_HDL) {
+                esp_avrc_ct_send_passthrough_cmd_by_handle(ct, next_tl(), (uint8_t)r.param, ESP_AVRC_PT_CMD_STATE_PRESSED);
+                esp_avrc_ct_send_passthrough_cmd_by_handle(ct, next_tl(), (uint8_t)r.param, ESP_AVRC_PT_CMD_STATE_RELEASED);
+            }
+            break;
+        case REQ_TG_VOLUME_CHANGED:
+            // A notification is one-shot: the phone registers again after our CHANGED answer
+            if (s_tg_hdl != ESP_AVRC_INVALID_CONN_HDL && s_vol_ntf_registered.exchange(false)) {
+                esp_avrc_rn_param_t rn = {};
+                rn.volume = AudioOut_getVolume();
+                esp_avrc_tg_send_rn_rsp_by_handle(s_tg_hdl, ESP_AVRC_RN_VOLUME_CHANGE, ESP_AVRC_RN_RSP_CHANGED, &rn);
+            }
             break;
     }
 }
@@ -1142,6 +1177,7 @@ void BtAudio_getStatus(BtAudio_status_t *st)
     st->rssi_reads_failed = s_rssi_failed.load();
     st->avrcp = s_avrc_ct.load();
     st->abs_volume = s_abs_volume.load();
+    st->player_playing = st->avrcp && s_player_playing.load();
     st->track_length_ms = s_track_length.load();
     // Position interpolated between two play-status answers (one a second) so that the screen moves smoothly
     uint32_t pos = s_track_pos.load();
@@ -1200,4 +1236,32 @@ esp_err_t BtAudio_setTxPower(int8_t min_dbm, int8_t max_dbm)
     const esp_err_t err = esp_bredr_acl_dft_tx_power_range_set(min_dbm, max_dbm);
     if (err == ESP_OK) ESP_LOGI(TAG, "Puissance d'émission ACL : %d à %d dBm (nouvelles connexions)", min_dbm, max_dbm);
     return err;
+}
+
+// ============================================================================
+// Player commands (screen): AVRCP passthrough keys and volume, sent by the bt_app task
+// ============================================================================
+
+void BtAudio_command(BtAudio_cmd_t cmd)
+{
+    uint8_t key;
+    switch (cmd) {
+        case BT_CMD_PLAY_PAUSE: {
+            // The phone's play status when it gives it, else the A2DP stream state
+            const bool playing = s_avrc_ct.load() ? s_player_playing.load()
+                                                  : s_audio_state.load() == ESP_A2D_AUDIO_STATE_STARTED;
+            key = playing ? ESP_AVRC_PT_CMD_PAUSE : ESP_AVRC_PT_CMD_PLAY;
+            break;
+        }
+        case BT_CMD_NEXT: key = ESP_AVRC_PT_CMD_FORWARD; break;
+        case BT_CMD_PREVIOUS: key = ESP_AVRC_PT_CMD_BACKWARD; break;
+        default: return;
+    }
+    post(REQ_CT_PASSTHROUGH, key);
+}
+
+void BtAudio_setVolume(uint8_t avrcp_volume)
+{
+    AudioOut_setVolume(avrcp_volume);
+    post(REQ_TG_VOLUME_CHANGED);
 }

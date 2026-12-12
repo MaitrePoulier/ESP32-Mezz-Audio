@@ -22,6 +22,9 @@ size_t AudioOut_write(const void *pcm, size_t len);
 void AudioOut_setSampleRate(uint32_t rate_hz);   // Applied by the writer task; also flushes the buffer
 void AudioOut_flush(void);                       // Drops the buffered PCM (stream stopped or changed)
 uint32_t AudioOut_sampleRate(void);
+// Delay from AudioOut_write to the DAC at this rate, in ms: buffer level kept by the drift correction, DMA buffers
+// and the chunk being written. Reported to the source (A2DP delay report) so that it keeps video in sync.
+uint32_t AudioOut_latencyMs(uint32_t rate_hz);
 
 // Volume of the stream (not of the test tone), AVRCP scale 0..127. 127 = unity gain, bit-exact; 0 = silence;
 // in between, a log taper over VOLUME_RANGE_DB (AudioOut.cpp). Applied in 32 bits, ramped over each chunk.
@@ -56,6 +59,10 @@ void AudioOut_getStats(AudioOut_stats_t *stats);
 
 // Peak level of each channel since the previous call, in dBFS (-120 for silence). Screen VU meters.
 void AudioOut_takePeaks(float *left_dbfs, float *right_dbfs);
+
+// Spectrum display: the last n (<= 4096) samples sent to the DAC, mono (L + R) / 2, full scale +-1. Returns the
+// count of samples written since boot: unchanged between two calls = nothing sent (silence). Any task.
+uint32_t AudioOut_visRead(float *dst, size_t n);
 
 #ifdef __cplusplus
 }

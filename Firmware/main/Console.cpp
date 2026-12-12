@@ -4,6 +4,7 @@
 #include "Console.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <inttypes.h>
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
@@ -362,7 +363,33 @@ static int ui_benchmark(int argc, char **argv) {
     return 0;
 }
 
+static int ui_desync(int argc, char **argv) {
+    LcdDriver_test_desync();
+    printf("Horloge pixel changée à chaud : le détecteur doit voir la désynchronisation et l'écran se resynchroniser\n");
+    return 0;
+}
+
+// One line for test scripts: uptime, display, audio, Bluetooth, memory
+static int ui_stat(int argc, char **argv) {
+    AudioOut_stats_t out;
+    AudioOut_getStats(&out);
+    BtAudio_status_t bt;
+    BtAudio_getStatus(&bt);
+    printf("STAT t=%lld ecran=%s desync=%" PRIu32 " resync=%" PRIu32 " bt=%d lecture=%d codec=%d rate=%" PRIu32
+           " tampon=%" PRIu32 " decroch=%" PRIu32 " perdu=%" PRIu64 " sram=%u sram_min=%u sram_bloc=%u psram=%u\n",
+           esp_timer_get_time() / 1000000, GuiEngine_screenName(), LcdDriver_desync_count(), LcdDriver_resync_count(),
+           bt.connected, bt.playing, bt.codec_type, out.rate_hz, out.buffer_ms, out.underruns, out.dropped_bytes,
+           heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+           heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+           heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+           heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    return 0;
+}
+
 static const subcmd_t ui_subs[] = {
+    {"stat", "", 0, 0, &ui_stat, "One status line for test scripts (display desyncs, audio, Bluetooth, memory)."},
+    {"desync", "", 0, 0, &ui_desync,
+     "Test: change the pixel clock while the display runs (desynchronises it); the recovery must fix it."},
     {"perf", "[off]", 0, 1, &ui_perf,
      "Print LVGL FPS / CPU / render / flush of the displayed screen every second; off stops it."},
     {"benchmark", "", 0, 0, &ui_benchmark,
@@ -377,10 +404,25 @@ static const command_t ui_cmd = {"ui", "User interface tests over the serial por
 
 static int touch_cal(int argc, char **argv) { LcdDriver_touch_calibrate(); return 0; }
 static int touch_test(int argc, char **argv) { LcdDriver_touch_test_10s(); return 0; }
+static int touch_stats(int argc, char **argv) { LcdDriver_touch_stats(); return 0; }
+static int touch_swipe(int argc, char **argv) {
+    const int ms = argc > 5 ? atoi(argv[5]) : 250;
+    LcdDriver_touch_swipe((int16_t)atoi(argv[1]), (int16_t)atoi(argv[2]), (int16_t)atoi(argv[3]), (int16_t)atoi(argv[4]),
+                          ms > 0 ? ms : 250);
+    return 0;
+}
+static int touch_tap(int argc, char **argv) {
+    const int ms = argc > 3 ? atoi(argv[3]) : 120;
+    LcdDriver_touch_tap((int16_t)atoi(argv[1]), (int16_t)atoi(argv[2]), ms > 0 ? ms : 120);
+    return 0;
+}
 
 static const subcmd_t touch_subs[] = {
     {"cal", "", 0, 0, &touch_cal, "Calibrate the touch screen (touch the 4 corners)."},
     {"test", "", 0, 0, &touch_test, "Print the touched points for 10 s to check the precision."},
+    {"tap", "x y [ms]", 2, 3, &touch_tap, "Simulated press at x, y (UI pixels) for ms (default 120), to test the screens."},
+    {"swipe", "x0 y0 x1 y1 [ms]", 4, 5, &touch_swipe, "Simulated swipe from (x0, y0) to (x1, y1) in ms (default 250)."},
+    {"stats", "", 0, 0, &touch_stats, "Touch reads since the last call: gaps between reads, I2C errors, presses."},
 };
 static const command_t touch_cmd = {"touch", "Touch screen calibration and test.", touch_subs, COUNT_OF(touch_subs),
                                     -1, nullptr};
@@ -664,7 +706,22 @@ extern "C" void console_blTestAtBoot(void) {
     printf("%s\n", result);
 }
 
+// Screen sleep cycles (RGB pixel clock 26 MHz <-> 1 MHz): test of the display desync at wake-up
+static int bl_cycle(int argc, char **argv) {
+    const long n = (argc > 1) ? strtol(argv[1], nullptr, 10) : 1;
+    if (n < 1 || n > 50) return USAGE_ERROR;
+    for (long i = 0; i < n; i++) {
+        GuiEngine_requestScreenSleep(true);
+        vTaskDelay(pdMS_TO_TICKS(1500));
+        GuiEngine_requestScreenSleep(false);
+        vTaskDelay(pdMS_TO_TICKS(2500));
+    }
+    printf("%ld cycles veille / réveil\n", n);
+    return 0;
+}
+
 static const subcmd_t bl_subs[] = {
+    {"cycle", "[n]", 0, 1, &bl_cycle, "Screen sleep / wake-up n times (1..50): display desync test."},
     {"on", "", 0, 0, &bl_on_off, "Backlight on."},
     {"off", "", 0, 0, &bl_on_off, "Backlight off (GPIO60, EN of the MT3608 LED boost), no automatic sleep meanwhile."},
     {"test", "[last]", 0, 1, &bl_test,

@@ -25,6 +25,7 @@
 
     // Puts the screen to sleep (true) or wakes it up (false), done in the LVGL task (console "bl test")
     void GuiEngine_requestScreenSleep(bool sleep);
+    const char *GuiEngine_screenName(void);   // Screen shown (approximate outside the LVGL task): console "ui stat"
 
     #ifdef __cplusplus
     }

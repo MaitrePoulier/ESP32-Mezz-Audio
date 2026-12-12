@@ -103,6 +103,11 @@ static int64_t s_last_write_us = 0;
 static std::atomic<uint32_t> s_gap_max_ms{0};
 static std::atomic<uint32_t> s_gaps_100ms{0};
 
+// Spectrum display: mono copy of what is sent to the I2S, read by the UI (core 1). Ring in PSRAM.
+static constexpr size_t VIS_SIZE = 4096;                        // Power of 2
+static int16_t *s_vis = nullptr;
+static std::atomic<uint32_t> s_vis_w{0};                        // Samples written since boot
+
 static int16_t s_in[CHUNK_FRAMES * 2];
 static int32_t s_out[CHUNK_FRAMES * 2];
 
@@ -338,6 +343,13 @@ static void apply_volume(size_t frames)
 static void write_i2s(size_t frames)
 {
     update_peaks(frames);
+    if (s_vis != nullptr) {
+        const uint32_t w = s_vis_w.load();
+        for (size_t i = 0; i < frames; i++) {
+            s_vis[(w + i) & (VIS_SIZE - 1)] = (int16_t)(((s_out[2 * i] >> 1) + (s_out[2 * i + 1] >> 1)) >> 16);
+        }
+        s_vis_w = w + (uint32_t)frames;
+    }
     const size_t len = frames * 2 * sizeof(int32_t);
     size_t done = 0;
     while (done < len) {
@@ -435,6 +447,7 @@ esp_err_t AudioOut_init(void)
         return err;
     }
 
+    s_vis = (int16_t *)heap_caps_calloc(VIS_SIZE, sizeof(int16_t), MALLOC_CAP_SPIRAM);
     s_stream = xStreamBufferCreateWithCaps(STREAM_SIZE, STREAM_TRIGGER, MALLOC_CAP_SPIRAM);
     if (s_stream == nullptr) return ESP_ERR_NO_MEM;
 
@@ -524,6 +537,12 @@ void AudioOut_flush(void) { s_flush_requested = true; }
 
 uint32_t AudioOut_sampleRate(void) { return s_requested_rate.load(); }
 
+uint32_t AudioOut_latencyMs(uint32_t rate_hz)
+{
+    if (rate_hz == 0) rate_hz = DEFAULT_RATE;
+    return (uint32_t)DRIFT_TARGET_MS + (DMA_DESC_NUM * DMA_FRAME_NUM + CHUNK_FRAMES) * 1000 / rate_hz;
+}
+
 void AudioOut_setVolume(uint8_t avrcp_volume) { s_volume = avrcp_volume > 127 ? 127 : avrcp_volume; }
 
 uint8_t AudioOut_getVolume(void) { return s_volume.load(); }
@@ -605,4 +624,12 @@ void AudioOut_setDrift(bool automatic, float ppm)
 {
     if (!automatic) s_drift_manual_mppm = (int32_t)lroundf(fmaxf(-DRIFT_MAX_PPM, fminf(DRIFT_MAX_PPM, ppm)) * 1000.0f);
     s_drift_auto = automatic;
+}
+
+uint32_t AudioOut_visRead(float *dst, size_t n)
+{
+    const uint32_t w = s_vis_w.load();
+    if (s_vis == nullptr || n > VIS_SIZE) return w;
+    for (size_t i = 0; i < n; i++) dst[i] = s_vis[(w - n + i) & (VIS_SIZE - 1)] * (1.0f / 32768.0f);
+    return w;
 }

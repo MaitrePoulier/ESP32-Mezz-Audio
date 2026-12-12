@@ -1,0 +1,491 @@
+// Player screen (home screen): what plays and how to drive it, with fewer details than the Bluetooth screen.
+//
+// Built in code and kept for the whole run; first of the screens changed by a horizontal swipe (GuiEngine:
+// Player - Bluetooth - Game of Life - System).
+// - Track: title, artist, album, position (AVRCP).
+// - Buttons: previous, play / pause, next (AVRCP passthrough to the phone), volume - / + (applied here and notified
+//   to the phone, whose slider follows).
+// - Source in one line (codec, rate, bit rate) and its rating drawn as dots.
+// - Spectrum: 24 bands (log, 40 Hz..16 kHz) of what is sent to the DAC, FFT of 2048 points
+//   (Hann) computed here on core 1, 25 times a second while the screen is shown. The volume is compensated, so that
+//   the bars show the music and not the volume setting. Solid bars only (gradients cost too much to render).
+// Texts every 200 ms and only when they change.
+
+#include "PlayerScreen.h"
+#include "AudioOut.h"
+#include "BtAudio.h"
+#include "UiWidgets.h"
+#include "ui.h"
+
+#include <inttypes.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#include "esp_heap_caps.h"
+
+static constexpr uint32_t SPECTRUM_MS = 40;            // 25 frames a second
+static constexpr uint32_t TEXT_EVERY = 5;              // Texts every 5 spectrum frames (200 ms)
+static constexpr int VOLUME_STEP = 6;                  // AVRCP steps per press (127 = 100 %): about 5 %
+
+static constexpr int FFT_N = 2048;                     // 23 Hz bins at 48 kHz
+static constexpr int BANDS = 24;
+static constexpr float F_LOW = 40.0f, F_HIGH = 16000.0f;
+static constexpr float DB_MIN = -66.0f;                // Bottom of the bars
+static constexpr float FALL_DB = 2.0f;                 // Per frame: 50 dB/s
+static constexpr float PEAK_FALL_DB = 1.0f;
+static constexpr uint32_t PEAK_HOLD = 15;              // Frames (0.6 s)
+static constexpr int32_t SPEC_H = 112;                 // Bar area height
+
+static lv_obj_t *s_scr = NULL;
+static lv_obj_t *s_time, *s_state, *s_peer, *s_signal_bars[4];
+static lv_obj_t *s_title, *s_artist, *s_album, *s_track_bar, *s_track_time;
+static lv_obj_t *s_btn_prev, *s_btn_play, *s_btn_next, *s_play_icon;
+static lv_obj_t *s_volume, *s_source, *s_source2, *s_quality;
+static uint32_t s_tick = 0;
+
+// Spectrum
+static float *s_re, *s_im, *s_win, *s_cos, *s_sin;     // PSRAM
+static lv_obj_t *s_spec;                               // Canvas showing s_pix
+static uint16_t *s_pix;                                // RGB565 image of the bars (PSRAM)
+static int32_t s_pix_stride;                           // In pixels
+static lv_draw_buf_t s_spec_buf;
+static constexpr int32_t SPEC_W = 744, BAR_GAP = 6;
+static int32_t s_bar_h[BANDS], s_cap_h[BANDS];         // Heights drawn (cap: -1 hidden)
+static int32_t s_bar_x0;
+static float s_level[BANDS], s_peak[BANDS];
+static uint32_t s_hold[BANDS];
+static uint32_t s_vis_last = 0;
+static int32_t s_bar_w;
+
+// ============================================================================
+// Events
+// ============================================================================
+
+static void transport_cb(lv_event_t *e)
+{
+    BtAudio_command((BtAudio_cmd_t)(intptr_t)lv_event_get_user_data(e));
+}
+
+static void volume_cb(lv_event_t *e)
+{
+    const int dir = (int)(intptr_t)lv_event_get_user_data(e);
+    int v = AudioOut_getVolume() + dir * VOLUME_STEP;
+    v = v < 0 ? 0 : v > 127 ? 127 : v;
+    BtAudio_setVolume((uint8_t)v);
+}
+
+// ============================================================================
+// Spectrum
+// ============================================================================
+
+// In-place radix-2 complex FFT (decimation in time), FFT_N points
+static void fft(float *re, float *im)
+{
+    for (int i = 1, j = 0; i < FFT_N; i++) {
+        int bit = FFT_N >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) {
+            float t = re[i]; re[i] = re[j]; re[j] = t;
+            t = im[i]; im[i] = im[j]; im[j] = t;
+        }
+    }
+    for (int len = 2; len <= FFT_N; len <<= 1) {
+        const int half = len >> 1, step = FFT_N / len;
+        for (int i = 0; i < FFT_N; i += len) {
+            for (int k = 0; k < half; k++) {
+                const float wr = s_cos[k * step], wi = -s_sin[k * step];
+                float *ar = &re[i + k], *ai = &im[i + k], *br = &re[i + k + half], *bi = &im[i + k + half];
+                const float xr = *br * wr - *bi * wi, xi = *br * wi + *bi * wr;
+                *br = *ar - xr;
+                *bi = *ai - xi;
+                *ar += xr;
+                *ai += xi;
+            }
+        }
+    }
+}
+
+static bool spectrum_init(void)
+{
+    s_re = (float *)heap_caps_malloc(FFT_N * sizeof(float), MALLOC_CAP_SPIRAM);
+    s_im = (float *)heap_caps_malloc(FFT_N * sizeof(float), MALLOC_CAP_SPIRAM);
+    s_win = (float *)heap_caps_malloc(FFT_N * sizeof(float), MALLOC_CAP_SPIRAM);
+    s_cos = (float *)heap_caps_malloc(FFT_N / 2 * sizeof(float), MALLOC_CAP_SPIRAM);
+    s_sin = (float *)heap_caps_malloc(FFT_N / 2 * sizeof(float), MALLOC_CAP_SPIRAM);
+    if (!s_re || !s_im || !s_win || !s_cos || !s_sin) {
+        s_re = NULL;   // Spectrum off
+        return false;
+    }
+    for (int i = 0; i < FFT_N; i++) s_win[i] = 0.5f - 0.5f * cosf(2.0f * (float)M_PI * i / FFT_N);   // Hann
+    for (int k = 0; k < FFT_N / 2; k++) {
+        s_cos[k] = cosf(2.0f * (float)M_PI * k / FFT_N);
+        s_sin[k] = sinf(2.0f * (float)M_PI * k / FFT_N);
+    }
+    for (int b = 0; b < BANDS; b++) s_level[b] = s_peak[b] = DB_MIN;
+    return true;
+}
+
+// Level of each band in dB (full-scale sine = 0 dB): highest bin of the band, or the nearest bin when the band is
+// narrower than one bin (low bands)
+static void spectrum_compute(float db[BANDS], float offset_db)
+{
+    const uint32_t w = AudioOut_visRead(s_re, FFT_N);
+    const bool fresh = w != s_vis_last;
+    s_vis_last = w;
+    if (!fresh) {   // Nothing sent since the last frame: silence
+        for (int b = 0; b < BANDS; b++) db[b] = DB_MIN;
+        return;
+    }
+    for (int i = 0; i < FFT_N; i++) {
+        s_re[i] *= s_win[i];
+        s_im[i] = 0;
+    }
+    fft(s_re, s_im);
+    const float rate = (float)AudioOut_sampleRate();
+    const float df = rate / FFT_N;
+    const float f_high = fminf(F_HIGH, 0.48f * rate);
+    const float scale_db = 20.0f * log10f(4.0f / FFT_N);   // 2 (one-sided) / (N x 0.5, Hann coherent gain)
+    for (int b = 0; b < BANDS; b++) {
+        const float f0 = F_LOW * powf(f_high / F_LOW, (float)b / BANDS);
+        const float f1 = F_LOW * powf(f_high / F_LOW, (float)(b + 1) / BANDS);
+        int k0 = (int)ceilf(f0 / df), k1 = (int)floorf(f1 / df);
+        if (k1 < k0) k0 = k1 = (int)lroundf(sqrtf(f0 * f1) / df);
+        if (k1 >= FFT_N / 2) k1 = FFT_N / 2 - 1;
+        float p = 0;
+        for (int k = k0; k <= k1; k++) p = fmaxf(p, s_re[k] * s_re[k] + s_im[k] * s_im[k]);
+        db[b] = p > 0 ? 10.0f * log10f(p) + scale_db + offset_db : DB_MIN;
+    }
+}
+
+static int32_t db_to_h(float db)
+{
+    if (db <= DB_MIN) return 0;
+    if (db >= 0) return SPEC_H;
+    return (int32_t)lroundf((db - DB_MIN) / -DB_MIN * SPEC_H);
+}
+
+// The 24 bars and their peak caps are painted into an RGB565 image of our own (PSRAM, only the bands that changed),
+// shown by a canvas: LVGL then only copies one image. Two slower ways were measured (2026-12-11, AAC from the PC):
+// one LVGL object per bar and cap (8 FPS, 90 ms a frame: one invalid area per moving bar), then the 48 rectangles
+// drawn with lv_draw_rect in one object (12 FPS, 50..70 ms a frame, core 1 at 98 %; 4 ms without the rectangles):
+// the touch was then read every 40..180 ms and short taps were lost.
+static void spectrum_paint_band(int b)
+{
+    const uint16_t bg = lv_color_to_u16(lv_color_hex(UI_COLOR_CARD));
+    const uint16_t bar = lv_color_to_u16(lv_color_hex(UI_COLOR_ACCENT));
+    const uint16_t cap = lv_color_to_u16(lv_color_hex(UI_COLOR_TEXT));
+    const int32_t bar_top = SPEC_H - s_bar_h[b];
+    int32_t cap_top = -100;   // Hidden
+    if (s_cap_h[b] >= 0) {
+        cap_top = SPEC_H - s_cap_h[b] - 3;
+        if (cap_top < 0) cap_top = 0;
+    }
+    uint16_t *col = s_pix + s_bar_x0 + b * (s_bar_w + BAR_GAP);
+    for (int32_t y = 0; y < SPEC_H; y++, col += s_pix_stride) {
+        const uint16_t c = (y >= cap_top && y < cap_top + 3) ? cap : y >= bar_top ? bar : bg;
+        for (int32_t x = 0; x < s_bar_w; x++) col[x] = c;
+    }
+}
+
+static void spectrum_update(const AudioOut_stats_t &out)
+{
+    // Volume compensated (not the tone: it ignores the volume)
+    const float offset = (!out.tone && out.volume > 0) ? -out.volume_db : 0.0f;
+    float db[BANDS];
+    spectrum_compute(db, offset);
+    bool changed = false;
+    for (int b = 0; b < BANDS; b++) {
+        s_level[b] = fmaxf(db[b], s_level[b] - FALL_DB);
+        if (s_level[b] < DB_MIN) s_level[b] = DB_MIN;
+        if (s_level[b] >= s_peak[b]) {
+            s_peak[b] = s_level[b];
+            s_hold[b] = PEAK_HOLD;
+        } else if (s_hold[b] > 0) {
+            s_hold[b]--;
+        } else {
+            s_peak[b] = fmaxf(s_peak[b] - PEAK_FALL_DB, DB_MIN);
+        }
+        const int32_t h = db_to_h(s_level[b]);
+        const int32_t cap = s_peak[b] > DB_MIN ? db_to_h(s_peak[b]) : -1;
+        if (h != s_bar_h[b] || cap != s_cap_h[b]) {
+            s_bar_h[b] = h;
+            s_cap_h[b] = cap;
+            spectrum_paint_band(b);
+            changed = true;
+        }
+    }
+    if (changed) lv_obj_invalidate(s_spec);   // One area a frame
+}
+
+static void spectrum_create(lv_obj_t *parent)
+{
+    lv_obj_t *card = ui_card(parent, 16, 312, 768, 156);
+    static constexpr int32_t W = SPEC_W, GAP = BAR_GAP;
+    s_bar_w = (W - (BANDS - 1) * GAP) / BANDS;
+    const int32_t x0 = (W - (BANDS * s_bar_w + (BANDS - 1) * GAP)) / 2;
+    s_bar_x0 = x0;
+    for (int b = 0; b < BANDS; b++) s_cap_h[b] = -1;
+    const uint32_t stride = lv_draw_buf_width_to_stride(W, LV_COLOR_FORMAT_RGB565);
+    const uint32_t size = stride * SPEC_H;
+    s_pix = (uint16_t *)heap_caps_aligned_alloc(LV_DRAW_BUF_ALIGN, size, MALLOC_CAP_SPIRAM);
+    if (s_pix != NULL) {
+        s_pix_stride = (int32_t)(stride / 2);
+        const uint16_t bg = lv_color_to_u16(lv_color_hex(UI_COLOR_CARD));
+        for (uint32_t i = 0; i < size / 2; i++) s_pix[i] = bg;
+        lv_draw_buf_init(&s_spec_buf, W, SPEC_H, LV_COLOR_FORMAT_RGB565, stride, s_pix, size);
+        s_spec = lv_canvas_create(card);
+        lv_canvas_set_draw_buf(s_spec, &s_spec_buf);
+        lv_obj_set_pos(s_spec, 0, 0);
+        lv_obj_set_clickable(s_spec, false);
+    }
+    // Frequency marks under the bars (positions for 44.1 / 48 kHz)
+    static const struct {
+        float f;
+        const char *text;
+    } marks[] = {{50, "50"}, {200, "200"}, {1000, "1 k"}, {4000, "4 k"}, {15000, "15 k"}};
+    for (const auto &m : marks) {
+        const float pos = logf(m.f / F_LOW) / logf(F_HIGH / F_LOW);   // 0..1 along the bands
+        int32_t x = x0 + (int32_t)(pos * BANDS * (s_bar_w + GAP)) - 30;
+        x = x < 0 ? 0 : x > W - 60 ? W - 60 : x;
+        lv_obj_t *l = ui_label(card, &ui_font_Small, UI_COLOR_DIM, m.text);
+        lv_obj_set_width(l, 60);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+        lv_obj_set_pos(l, x, SPEC_H + 2);
+    }
+}
+
+// ============================================================================
+// Texts
+// ============================================================================
+
+static void update_header(const BtAudio_status_t &bt, const AudioOut_stats_t &out)
+{
+    char text[96];
+    const time_t now = time(NULL);
+    struct tm local;
+    localtime_r(&now, &local);
+    strftime(text, sizeof(text), "%H:%M", &local);
+    ui_set_text(s_time, text);
+
+    if (out.tone) {
+        ui_set_text(s_state, "SON TEST");
+        ui_set_color(s_state, UI_COLOR_PLAY);
+        ui_set_text(s_peer, "Console : audio stop");
+    } else if (!bt.connected) {
+        ui_set_text(s_state, bt.ready ? "ATTENTE" : "ARRET");
+        ui_set_color(s_state, bt.ready ? UI_COLOR_DIM : UI_COLOR_WARN);
+        snprintf(text, sizeof(text), "Bluetooth : « %s »", bt.name);
+        ui_set_text(s_peer, text);
+    } else {
+        ui_set_text(s_state, bt.playing ? "LECTURE" : "PAUSE");
+        ui_set_color(s_state, bt.playing ? UI_COLOR_PLAY : UI_COLOR_PAUSE);
+        char name[64];
+        ui_latin1_only(name, sizeof(name), bt.peer_name);
+        ui_set_text(s_peer, name[0] ? name : "...");
+    }
+
+    int level = 0;
+    if (bt.connected && bt.rssi_dbm_valid) {
+        level = bt.rssi_dbm >= -60 ? 4 : bt.rssi_dbm >= -70 ? 3 : bt.rssi_dbm >= -80 ? 2 : 1;
+    }
+    for (int i = 0; i < 4; i++) {
+        const lv_color_t c = lv_color_hex(i < level ? (level <= 1 ? UI_COLOR_PAUSE : UI_COLOR_PLAY) : UI_COLOR_TRACK);
+        if (!lv_color_eq(lv_obj_get_style_bg_color(s_signal_bars[i], LV_PART_MAIN), c)) {
+            lv_obj_set_style_bg_color(s_signal_bars[i], c, LV_PART_MAIN);
+        }
+        if (lv_obj_is_hidden(s_signal_bars[i]) == bt.connected) lv_obj_set_hidden(s_signal_bars[i], !bt.connected);
+    }
+}
+
+static void update_track(const BtAudio_status_t &bt, const AudioOut_stats_t &out)
+{
+    char text[200];
+    if (out.tone) {
+        ui_set_text(s_title, "Sinus de test");
+        ui_set_color(s_title, UI_COLOR_TEXT);
+        ui_set_text(s_artist, "");
+        ui_set_text(s_album, "");
+    } else if (bt.connected && bt.title[0] != 0) {
+        ui_latin1_only(text, sizeof(text), bt.title);
+        ui_set_text(s_title, text);
+        ui_set_color(s_title, UI_COLOR_TEXT);
+        ui_latin1_only(text, sizeof(text), bt.artist);
+        ui_set_text(s_artist, text);
+        ui_latin1_only(text, sizeof(text), bt.album);
+        ui_set_text(s_album, text);
+    } else {
+        ui_set_text(s_title, bt.connected ? "Piste inconnue" : "Aucune source");
+        ui_set_color(s_title, UI_COLOR_DIM);
+        ui_set_text(s_artist, bt.connected ? "" : "Connecter un téléphone en Bluetooth");
+        ui_set_text(s_album, "");
+    }
+
+    const uint32_t len = bt.track_length_ms, pos = bt.track_pos_ms;
+    const bool known = !out.tone && bt.connected && pos != 0xFFFFFFFF;
+    const bool has_len = known && len != 0 && len != 0xFFFFFFFF;
+    text[0] = 0;
+    if (known) {
+        const uint32_t p = pos / 1000;
+        if (has_len) {
+            const uint32_t l = len / 1000;
+            snprintf(text, sizeof(text), "%" PRIu32 ":%02" PRIu32 " / %" PRIu32 ":%02" PRIu32, p / 60, p % 60, l / 60,
+                     l % 60);
+        } else {
+            snprintf(text, sizeof(text), "%" PRIu32 ":%02" PRIu32, p / 60, p % 60);
+        }
+    }
+    ui_set_text(s_track_time, text);
+    const int32_t permille = has_len ? (int32_t)((uint64_t)(pos < len ? pos : len) * 1000 / len) : 0;
+    if (lv_bar_get_value(s_track_bar) != permille) lv_bar_set_value(s_track_bar, permille, LV_ANIM_OFF);
+
+    // Buttons: usable with an AVRCP connection; play or pause following the phone's player
+    const bool can = bt.connected && bt.avrcp;
+    lv_obj_t *const btns[] = {s_btn_prev, s_btn_play, s_btn_next};
+    for (lv_obj_t *b : btns) {
+        if (lv_obj_has_state(b, LV_STATE_DISABLED) == can) {
+            if (can) lv_obj_remove_state(b, LV_STATE_DISABLED);
+            else lv_obj_add_state(b, LV_STATE_DISABLED);
+        }
+    }
+    ui_set_text(s_play_icon, (bt.player_playing || bt.playing) ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+}
+
+static void update_source(const BtAudio_status_t &bt, const AudioOut_stats_t &out)
+{
+    char text[96];
+    if (out.volume >= 127) strcpy(text, "100 %");
+    else snprintf(text, sizeof(text), "%d %%", (out.volume * 100 + 63) / 127);
+    ui_set_text(s_volume, text);
+
+    if (bt.connected && bt.codec_kbps != 0 && !out.tone) {
+        // "AAC" / "SBC" only: the details are on the Bluetooth screen
+        char khz[16];
+        if (bt.rate_hz % 1000 == 0) snprintf(khz, sizeof(khz), "%" PRIu32, bt.rate_hz / 1000);
+        else snprintf(khz, sizeof(khz), "%" PRIu32 ",%" PRIu32, bt.rate_hz / 1000, (bt.rate_hz % 1000) / 100);
+        snprintf(text, sizeof(text), "%s  %s kHz", bt.codec_type == BT_CODEC_AAC ? "AAC" : "SBC", khz);
+        ui_set_text(s_source, text);
+        snprintf(text, sizeof(text), "%s%" PRIu32 " kb/s", bt.codec_kbps_measured ? "" : "max ", bt.codec_kbps);
+        ui_set_text(s_source2, text);
+        ui_quality_set(s_quality, bt.codec_quality);
+    } else {
+        ui_set_text(s_source, "");
+        ui_set_text(s_source2, "");
+        ui_quality_set(s_quality, BT_QUALITY_UNKNOWN);
+    }
+}
+
+static void timer_cb(lv_timer_t *)
+{
+    if (lv_screen_active() != s_scr) return;
+    AudioOut_stats_t out;
+    AudioOut_getStats(&out);
+    if (s_re != NULL && s_pix != NULL) spectrum_update(out);
+    if (s_tick++ % TEXT_EVERY != 0) return;
+    BtAudio_status_t bt;
+    BtAudio_getStatus(&bt);
+    update_header(bt, out);
+    update_track(bt, out);
+    update_source(bt, out);
+}
+
+// ============================================================================
+// Layout (800 x 480)
+// ============================================================================
+
+// Round button with a Montserrat symbol
+static lv_obj_t *round_button(lv_obj_t *parent, int32_t cx, int32_t cy, int32_t d, const char *symbol,
+                              const lv_font_t *font, lv_event_cb_t cb, void *user)
+{
+    lv_obj_t *b = ui_button(parent, cx - d / 2, cy - d / 2, d, d, LV_RADIUS_CIRCLE);
+    lv_obj_t *l = ui_label(b, font, UI_COLOR_TEXT, symbol);
+    lv_obj_center(l);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
+    return b;
+}
+
+static void create(void)
+{
+    s_scr = lv_obj_create(NULL);
+    lv_obj_set_style_bg_color(s_scr, lv_color_hex(UI_COLOR_BG), 0);
+    lv_obj_set_style_bg_opa(s_scr, LV_OPA_COVER, 0);
+    lv_obj_set_scrollable(s_scr, false);
+    const int32_t big_h = lv_font_get_line_height(&ui_font_Big);
+    const int32_t medium_h = lv_font_get_line_height(&ui_font_Medium);
+
+    // Header: state, connected device, signal, time
+    s_state = ui_label(s_scr, &ui_font_Big, UI_COLOR_DIM, "");
+    lv_obj_set_pos(s_state, 24, 14);
+    s_peer = ui_line(s_scr, &ui_font_Big, UI_COLOR_DIM, 160, 14, 440);
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *b = lv_obj_create(s_scr);
+        lv_obj_remove_style_all(b);
+        const int32_t h = 5 + 4 * i;
+        lv_obj_set_size(b, 6, h);
+        lv_obj_set_pos(b, 620 + 9 * i, 14 + 19 - h);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(b, lv_color_hex(UI_COLOR_TRACK), LV_PART_MAIN);
+        lv_obj_set_style_radius(b, 1, LV_PART_MAIN);
+        lv_obj_set_clickable(b, false);
+        lv_obj_set_hidden(b, true);
+        s_signal_bars[i] = b;
+    }
+    s_time = ui_label(s_scr, &ui_font_Big, UI_COLOR_DIM, "");
+    lv_obj_align(s_time, LV_ALIGN_TOP_RIGHT, -24, 14);
+
+    // Track
+    lv_obj_t *track = ui_card(s_scr, 16, 50, 768, 150);
+    s_title = ui_line(track, &ui_font_Big, UI_COLOR_TEXT, 0, 2, 744);
+    s_artist = ui_line(track, &ui_font_Big, UI_COLOR_DIM, 0, 2 + big_h + 6, 744);
+    s_album = ui_line(track, &ui_font_Medium, UI_COLOR_DIM, 0, 2 + 2 * big_h + 12, 744);
+    s_track_bar = lv_bar_create(track);
+    lv_obj_set_pos(s_track_bar, 0, 112);
+    lv_obj_set_size(s_track_bar, 590, 8);
+    lv_bar_set_range(s_track_bar, 0, 1000);
+    lv_obj_set_style_bg_color(s_track_bar, lv_color_hex(UI_COLOR_TRACK), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_track_bar, lv_color_hex(UI_COLOR_ACCENT), LV_PART_INDICATOR);
+    lv_obj_set_clickable(s_track_bar, false);
+    s_track_time = ui_label(track, &ui_font_Medium, UI_COLOR_TEXT, "");
+    lv_obj_set_width(s_track_time, 140);
+    lv_obj_set_pos(s_track_time, 604, 116 - medium_h / 2);
+    lv_obj_set_style_text_align(s_track_time, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
+
+    // Controls: volume on the left, transport in the middle, source on the right
+    static constexpr int32_t CY = 256;
+    round_button(s_scr, 56, CY, 60, LV_SYMBOL_MINUS, &lv_font_montserrat_24, volume_cb, (void *)(intptr_t)-1);
+    s_volume = ui_label(s_scr, &ui_font_Big, UI_COLOR_TEXT, "");
+    lv_obj_set_width(s_volume, 90);
+    lv_obj_set_pos(s_volume, 91, CY - big_h / 2);
+    lv_obj_set_style_text_align(s_volume, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    round_button(s_scr, 216, CY, 60, LV_SYMBOL_PLUS, &lv_font_montserrat_24, volume_cb, (void *)(intptr_t)1);
+
+    s_btn_prev = round_button(s_scr, 310, CY, 68, LV_SYMBOL_PREV, &lv_font_montserrat_26, transport_cb,
+                              (void *)(intptr_t)BT_CMD_PREVIOUS);
+    s_btn_play = round_button(s_scr, 400, CY, 88, LV_SYMBOL_PLAY, &lv_font_montserrat_36, transport_cb,
+                              (void *)(intptr_t)BT_CMD_PLAY_PAUSE);
+    lv_obj_set_style_bg_color(s_btn_play, lv_color_hex(0x0277BD), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_btn_play, lv_color_hex(0x0288D1), (lv_style_selector_t)LV_STATE_PRESSED);
+    s_play_icon = lv_obj_get_child(s_btn_play, 0);
+    s_btn_next = round_button(s_scr, 490, CY, 68, LV_SYMBOL_NEXT, &lv_font_montserrat_26, transport_cb,
+                              (void *)(intptr_t)BT_CMD_NEXT);
+
+    s_source = ui_line(s_scr, &ui_font_Big, UI_COLOR_TEXT, 572, CY - big_h - 2, 212);
+    s_source2 = ui_line(s_scr, &ui_font_Medium, UI_COLOR_DIM, 572, CY + 4, 140);
+    s_quality = ui_quality_create(s_scr);
+    lv_obj_set_pos(s_quality, 784 - UI_QUALITY_W, CY + 4 + (medium_h - UI_QUALITY_H) / 2);
+
+    spectrum_create(s_scr);
+    spectrum_init();
+
+    lv_timer_create(timer_cb, SPECTRUM_MS, NULL);
+}
+
+void PlayerScreen_show(void)
+{
+    if (s_scr == NULL) create();
+    if (lv_screen_active() != s_scr) lv_screen_load_anim(s_scr, LV_SCREEN_LOAD_ANIM_FADE_ON, 100, 0, false);
+}
+
+lv_obj_t *PlayerScreen_get(void) { return s_scr; }

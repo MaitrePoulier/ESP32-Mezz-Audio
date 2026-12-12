@@ -3051,7 +3051,7 @@ CONFIG_ESP_INTR_IN_IRAM=y
 # ESP-Driver:LCD Controller Configurations
 #
 # default:
-# CONFIG_LCD_RGB_ISR_IRAM_SAFE is not set
+CONFIG_LCD_RGB_ISR_IRAM_SAFE=y
 # default:
 # CONFIG_LCD_ENABLE_DEBUG_LOG is not set
 # end of ESP-Driver:LCD Controller Configurations
@@ -5538,7 +5538,7 @@ CONFIG_LV_DRAW_BUF_ALIGN=64
 # default:
 # CONFIG_LV_USE_MATRIX is not set
 # default:
-CONFIG_LV_DRAW_LAYER_SIMPLE_BUF_SIZE=24576
+CONFIG_LV_DRAW_LAYER_SIMPLE_BUF_SIZE=40960
 # default:
 CONFIG_LV_DRAW_LAYER_MAX_MEMORY=0
 # default:
@@ -5899,7 +5899,7 @@ CONFIG_LV_TXT_COLOR_CMD="#"
 # default:
 CONFIG_LV_FONT_MONTSERRAT_14=y
 # default:
-# CONFIG_LV_FONT_MONTSERRAT_16 is not set
+CONFIG_LV_FONT_MONTSERRAT_16=y
 # default:
 # CONFIG_LV_FONT_MONTSERRAT_18 is not set
 # default:
@@ -5919,7 +5919,7 @@ CONFIG_LV_FONT_MONTSERRAT_26=y
 # default:
 # CONFIG_LV_FONT_MONTSERRAT_34 is not set
 # default:
-# CONFIG_LV_FONT_MONTSERRAT_36 is not set
+CONFIG_LV_FONT_MONTSERRAT_36=y
 # default:
 # CONFIG_LV_FONT_MONTSERRAT_38 is not set
 # default:
@@ -6372,21 +6372,7 @@ CONFIG_LV_ASSERT_HANDLER_INCLUDE=""
 # Argument Checks
 #
 # default:
-CONFIG_LV_USE_CHECK_ARG=y
-# default:
-# CONFIG_LV_CHECK_ARG_ASSERT_ON_FAIL is not set
-# default:
-# CONFIG_LV_CHECK_ARG_LOG_MODE_NONE is not set
-# default:
-# CONFIG_LV_CHECK_ARG_LOG_MODE_MINIMAL is not set
-# default:
-CONFIG_LV_CHECK_ARG_LOG_MODE_VERBOSE=y
-# default:
-CONFIG_LV_CHECK_ARG_LOG_MODE=2
-# default:
-# CONFIG_LV_USE_CHECK_OBJ_CLASSTYPE is not set
-# default:
-# CONFIG_LV_USE_CHECK_OBJ_VALIDITY is not set
+# CONFIG_LV_USE_CHECK_ARG is not set
 # end of Argument Checks
 # end of Build
 

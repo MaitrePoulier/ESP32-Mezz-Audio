@@ -120,6 +120,13 @@ static volatile size_t s_flush_inval_size = 0;
 // image (dirty areas of the frames it missed) are copied by the PPA from the latest image, except those the new frame
 // redraws entirely. LCD_NUM_FBS = 1: former single-buffer behaviour.
 static constexpr int LCD_NUM_FBS = 3;
+// Bounce buffer lines. 0 (since 2026-12-12): the LCD DMA (AXI GDMA, like the ESP32-P4) reads the PSRAM frame buffer
+// itself. With 40 lines, an ISR on core 1 copied 40 lines every 800 us (46 MB/s of CPU copy) into 2 x 38 KB of internal
+// SRAM, and any ISR delay over 800 us shifted the image for good (screen sleep, heavy rendering, flash writes at
+// boot, console "cpu load"). Direct mode, measured with a camera watching the screen: 0 shift in 2 h of stress tests
+// (navigation, buttons, sleep, Bluetooth reconnections and codec changes, console, uSD, reboots), even with the pixel
+// clock changed on purpose (only a garbled frame while it changes); 77 KB of internal SRAM back.
+static constexpr int LCD_BOUNCE_LINES = 0;
 static uint8_t *s_fbs[LCD_NUM_FBS] = {};
 static ppa_client_handle_t s_ppa_copy = nullptr;   // Blocking copies (sync, last strip): no LVGL callback
 static volatile uint8_t s_scan_idx = 0;            // Buffer scanned by the RGB driver (updated by its ISR)
@@ -156,7 +163,8 @@ static bool ppa_srm_done_cb(ppa_client_handle_t, ppa_event_data_t *, void *user_
 // multiple of 40 panel lines (a horizontal wrap of the landscape image), for good: on the S31 the IDF driver has no
 // restart path (esp_lcd_rgb_panel_restart and the VSYNC resync are ESP32-S3 only). Seen by the user 2026-12-11.
 // Detection: time from the LCD's VSYNC interrupt to the ISR's end of frame (frame buffer wrap). Constant while in
-// sync; it jumps by a multiple of 800 us on a desync. Logged once a second by rgb_watch_cb.
+// sync; it jumps by a multiple of 800 us on a desync. Logged once a second by rgb_watch_cb, which also asks
+// LcdDriver_resync_poll (LVGL task) to restart the panel.
 static constexpr int32_t RGB_LINE_NS = 20000;         // 520 PCLK at 26 MHz
 static volatile int64_t s_vsync_us = 0;
 static volatile int32_t s_frame_us = 16520;          // VSYNC period, measured
@@ -164,7 +172,10 @@ static volatile int32_t s_phase_us = -1;             // Accepted phase
 static volatile int32_t s_cand_us = 0;               // Candidate new phase
 static volatile uint8_t s_cand_n = 0;
 static volatile uint32_t s_desyncs = 0;
+static volatile uint32_t s_resyncs = 0;
 static volatile int32_t s_shift_us = 0;              // Last jump
+static volatile bool s_resync_req = false;           // Desync seen: LcdDriver_resync_poll restarts the panel
+static volatile int64_t s_settle_until_us = 0;       // After a restart: phase not checked until then
 
 static IRAM_ATTR bool rgb_vsync_cb(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *)
 {
@@ -187,15 +198,22 @@ static IRAM_ATTR int32_t phase_dist(int32_t a, int32_t b)
 static IRAM_ATTR void rgb_phase_check(void)
 {
     if (s_vsync_us == 0) return;
+    if (esp_timer_get_time() < s_settle_until_us) {   // Restart just done: new reference afterwards
+        s_phase_us = -1;
+        s_cand_n = 0;
+        return;
+    }
     const int32_t phase = (int32_t)((esp_timer_get_time() - s_vsync_us) % s_frame_us);
     if (s_phase_us < 0) {
         s_phase_us = phase;
-    } else if (abs(phase_dist(phase, s_phase_us)) <= 400) {
-        s_phase_us = phase;   // Follows the slow ISR latency changes
+    } else if (abs(phase_dist(phase, s_phase_us)) < 700) {
+        // Follows the ISR latency changes. A real desync moves the phase by whole bounce buffers (40 lines, 800 us);
+        // jumps of about 400 us held for 3 frames were seen while playing: latency, not a shifted image.
+        s_phase_us = phase;
         s_cand_n = 0;
     } else if (s_cand_n != 0 && abs(phase_dist(phase, s_cand_us)) <= 400) {
         s_cand_n = s_cand_n + 1;
-        if (s_cand_n >= 3) {   // New phase kept for 3 frames: desync
+        if (s_cand_n >= 5) {   // New phase kept for 5 frames: desync
             s_shift_us = phase_dist(phase, s_phase_us);
             s_phase_us = phase;
             s_cand_n = 0;
@@ -213,18 +231,25 @@ static void rgb_watch_cb(void *)
     const uint32_t n = s_desyncs;
     if (n == seen) return;
     seen = n;
+    s_resync_req = true;
     const int32_t lines = s_shift_us * 1000 / RGB_LINE_NS;
     ESP_LOGW(TAG, "Écran désynchronisé (%" PRIu32 "e fois) : saut de %" PRId32 " us, environ %" PRId32 " lignes", n,
              s_shift_us, lines);
 }
 
-// RGB driver ISR (bounce buffer refill): a new scan starts with the last queued buffer, the previous one is free
+// RGB driver ISR (end of a frame buffer: DMA link switch, or bounce buffer wrap with bounce buffers): a new scan starts
+// with the last queued buffer, the previous one is free
 static IRAM_ATTR bool rgb_frame_buf_complete_cb(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *)
 {
     s_scan_idx = s_queued_idx;
     rgb_phase_check();
     return false;
 }
+
+// Touch read statistics (console "touch stats"): written by the LVGL task only, read by the console (approximate)
+static uint32_t s_ts_reads, s_ts_i2c_err, s_ts_pressed_reads, s_ts_presses, s_ts_gap_max_ms, s_ts_gaps_50ms;
+static uint32_t s_ts_press_min_ms = UINT32_MAX, s_ts_read_max_us, s_ts_bad_frame;
+static int64_t s_ts_start_us;
 
 static esp_err_t cst3240_read_reg(uint16_t reg, uint8_t *data, size_t size)
 {
@@ -247,9 +272,11 @@ static bool cst3240_read_raw(int16_t *x, int16_t *y)
 {
     uint8_t data[7] = {};
     if (cst3240_read_reg(0xD000, data, sizeof(data)) != ESP_OK) {
+        s_ts_i2c_err++;
         return false;
     }
     cst3240_acknowledge();
+    if (data[6] != 0xAB) s_ts_bad_frame++;
 
     // data[6] is always 0xAB, data[5] bits 3..0 = number of fingers, data[0] bits 3..0 = 0x06 when pressed
     if (data[6] != 0xAB || (data[5] & 0x0F) == 0 || (data[0] & 0x0F) != 0x06) {
@@ -363,16 +390,14 @@ esp_err_t LcdDriver_init(void)
     rgb_config.out_color_format = LCD_COLOR_FMT_RGB565;
     // PSRAM frame buffers (768 KB each): see LCD_NUM_FBS (triple buffering)
     rgb_config.num_fbs = LCD_NUM_FBS;
-    // ESP-IDF "bounce buffer" mode. The LCD DMA reads 2 small buffers in internal SRAM, filled from the PSRAM frame
-    // buffer by the ISR (CPU cost on the core that created the panel). 480 x 800 must be a multiple of this size.
-    // The ISR has "size / 480" lines to fill a buffer. 10 lines (200 µs) were not enough: when the PPA occupied the
-    // PSRAM during rendering, the copy finished late -> flickering artefacts (shifted content). 40 lines = 800 µs
-    // of margin.
-    rgb_config.bounce_buffer_size_px = 40 * LCD_H_RES;
+    // LCD_BOUNCE_LINES = 0: no bounce buffer (see there). History of the ESP-IDF "bounce buffer" mode: the LCD DMA read
+    // 2 small buffers in internal SRAM, filled from the PSRAM frame buffer by an ISR; 10 lines (200 µs) were not
+    // enough when the PPA occupied the PSRAM (shifted content), 40 lines (800 µs) still shifted now and then.
+    rgb_config.bounce_buffer_size_px = LCD_BOUNCE_LINES * LCD_H_RES;
     // Each 38 KB copy goes through the L1 cache (64 KB) and evicted LVGL's data (slower rendering): the driver
     // invalidates the lines read after the copy. Safe here: only the PPA (DMA) writes the frame buffer, the CPU never
     // has modified data of it in the cache.
-    rgb_config.flags.bb_invalidate_cache = true;
+    rgb_config.flags.bb_invalidate_cache = LCD_BOUNCE_LINES != 0;
     rgb_config.hsync_gpio_num = static_cast<gpio_num_t>(RGB_HSYNC);
     rgb_config.vsync_gpio_num = static_cast<gpio_num_t>(RGB_VSYNC);
     rgb_config.de_gpio_num = static_cast<gpio_num_t>(RGB_DE);
@@ -673,8 +698,6 @@ void my_flush_cb(void *display, const void *area, uint8_t *pixels)
 // Backlight (GPIO LCD_BACKLIGHT_EN -> BACKLIGHTen of the base board converter)
 static bool s_screen_asleep = false;
 static bool s_wake_touch = false;   // Touch that woke the screen up: ignored until released
-static constexpr uint32_t LCD_PCLK_HZ = 26 * 1000 * 1000;
-static constexpr uint32_t LCD_PCLK_SLEEP_HZ = 1 * 1000 * 1000;   // Screen asleep: PSRAM frame buffer read 26 x less
 
 void LcdDriver_set_backlight(bool on)
 {
@@ -687,7 +710,10 @@ bool LcdDriver_screen_is_asleep(void)
 }
 
 // Screen sleep (LVGL task only): LVGL no longer redraws anything, backlight off, ST7701 in DISPOFF + SLPIN (its RGB
-// input is then ignored) and reduced pixel clock. Wake-up in the reverse order.
+// input is then ignored). Wake-up in the reverse order.
+// The pixel clock is NOT changed (it used to drop to 1 MHz while asleep): on the S31, esp_lcd_rgb_panel_set_pclk while
+// the panel runs desynchronised the bounce buffers at each sleep and each wake-up (detector: jumps of about 90 lines,
+// 2026-12-11, console "bl cycle"), and the IDF driver has no restart path on this target to recover.
 void LcdDriver_screen_sleep(bool sleep)
 {
     if (sleep == s_screen_asleep) return;
@@ -697,10 +723,7 @@ void LcdDriver_screen_sleep(bool sleep)
         LcdDriver_set_backlight(false);
         esp_lcd_panel_disp_on_off(s_panel, false);                          // 28h DISPOFF
         esp_lcd_panel_io_tx_param(s_panel_io, LCD_CMD_SLPIN, NULL, 0);      // 10h
-        const esp_err_t err = esp_lcd_rgb_panel_set_pclk(s_panel, LCD_PCLK_SLEEP_HZ);
-        if (err != ESP_OK) ESP_LOGW(TAG, "PCLK de veille refusée : %s", esp_err_to_name(err));
     } else {
-        esp_lcd_rgb_panel_set_pclk(s_panel, LCD_PCLK_HZ);
         esp_lcd_panel_io_tx_param(s_panel_io, LCD_CMD_SLPOUT, NULL, 0);     // 11h, 120 ms before other commands
         vTaskDelay(pdMS_TO_TICKS(120));
         esp_lcd_panel_disp_on_off(s_panel, true);                           // 29h DISPON
@@ -712,12 +735,106 @@ void LcdDriver_screen_sleep(bool sleep)
     s_screen_asleep = sleep;
 }
 
+// Recovery: esp_lcd_panel_init again. On the S31 the IDF RGB driver has no restart path, but its init restarts the
+// transmission (LCD and DMA reset, bounce position and EOF count back to 0, both bounce buffers filled again, DMA and
+// LCD started). The ST7701 wrapper first sends its command list again (register settings and sleep out, no reset):
+// about 150 ms, the image may blink once.
+void LcdDriver_resync_poll(void)
+{
+    static int64_t last_us = -10000000;
+    if (!s_resync_req || s_screen_asleep) return;
+    if (esp_timer_get_time() - last_us < 10000000) return;   // At most once every 10 s (never a blinking loop)
+    s_resync_req = false;
+    s_resyncs = s_resyncs + 1;
+    last_us = esp_timer_get_time();
+    const int64_t t0 = esp_timer_get_time();
+    s_settle_until_us = INT64_MAX;
+    const esp_err_t err = esp_lcd_panel_init(s_panel);
+    s_settle_until_us = esp_timer_get_time() + 500000;   // Then the detector takes the new phase as the reference
+    lv_obj_invalidate(lv_screen_active());
+    ESP_LOGW(TAG, "Écran resynchronisé (réinitialisation du panneau : %s, %" PRId64 " ms)", esp_err_to_name(err),
+             (esp_timer_get_time() - t0) / 1000);
+}
+
+uint32_t LcdDriver_desync_count(void) { return s_desyncs; }
+uint32_t LcdDriver_resync_count(void) { return s_resyncs; }
+
+void LcdDriver_test_desync(void)
+{
+    esp_lcd_rgb_panel_set_pclk(s_panel, 1 * 1000 * 1000);
+    vTaskDelay(pdMS_TO_TICKS(1500));   // Applied at the next VSYNC (frames of about 400 ms at 1 MHz)
+    esp_lcd_rgb_panel_set_pclk(s_panel, 26 * 1000 * 1000);
+}
+
+
+void LcdDriver_touch_stats(void)
+{
+    const int64_t now = esp_timer_get_time();
+    const uint32_t s_ms = (uint32_t)((now - s_ts_start_us) / 1000);
+    printf("Toucher sur %" PRIu32 " ms : %" PRIu32 " lectures (%.1f ms en moyenne), écart max %" PRIu32
+           " ms, %" PRIu32 " écarts >= 50 ms\n", s_ms, s_ts_reads, s_ts_reads ? (double)s_ms / s_ts_reads : 0.0,
+           s_ts_gap_max_ms, s_ts_gaps_50ms);
+    printf("  erreurs I2C %" PRIu32 ", trames refusées %" PRIu32 ", lecture I2C max %" PRIu32 " us\n", s_ts_i2c_err,
+           s_ts_bad_frame, s_ts_read_max_us);
+    printf("  %" PRIu32 " appuis, %" PRIu32 " lectures avec doigt, appui le plus court %" PRIu32 " ms\n", s_ts_presses,
+           s_ts_pressed_reads, s_ts_press_min_ms == UINT32_MAX ? 0 : s_ts_press_min_ms);
+    s_ts_reads = s_ts_i2c_err = s_ts_pressed_reads = s_ts_presses = s_ts_gap_max_ms = s_ts_gaps_50ms = 0;
+    s_ts_read_max_us = s_ts_bad_frame = 0;
+    s_ts_press_min_ms = UINT32_MAX;
+    s_ts_start_us = now;
+}
+
+// Simulated press (console "touch tap" / "touch swipe"): replaces the real touch until s_fake_until_us, the point
+// moving in a straight line from (x0, y0) to (x1, y1)
+static volatile int16_t s_fake_x0, s_fake_y0, s_fake_x1, s_fake_y1;
+static volatile int64_t s_fake_start_us = 0, s_fake_until_us = 0;
+
+void LcdDriver_touch_swipe(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint32_t ms)
+{
+    s_fake_until_us = 0;
+    s_fake_x0 = x0;
+    s_fake_y0 = y0;
+    s_fake_x1 = x1;
+    s_fake_y1 = y1;
+    s_fake_start_us = esp_timer_get_time();
+    s_fake_until_us = s_fake_start_us + (int64_t)ms * 1000;
+}
+
+void LcdDriver_touch_tap(int16_t x, int16_t y, uint32_t ms) { LcdDriver_touch_swipe(x, y, x, y, ms); }
+
 void LcdDriver_touch_read(void *, void *data)
 {
     lv_indev_data_t *input = static_cast<lv_indev_data_t *>(data);
     int16_t x = 0;
     int16_t y = 0;
-    const bool pressed = cst3240_read_point(&x, &y);
+    static int64_t last_us = 0, press_start_us = 0;
+    static bool was_pressed = false;
+    const int64_t t0 = esp_timer_get_time();
+    bool pressed = cst3240_read_point(&x, &y);
+    if (t0 < s_fake_until_us) {
+        const int64_t span = s_fake_until_us - s_fake_start_us;
+        const int64_t done = t0 - s_fake_start_us;
+        pressed = true;
+        x = (int16_t)(s_fake_x0 + (s_fake_x1 - s_fake_x0) * done / span);
+        y = (int16_t)(s_fake_y0 + (s_fake_y1 - s_fake_y0) * done / span);
+    }
+    const int64_t t1 = esp_timer_get_time();
+    if (last_us != 0) {
+        const uint32_t gap = (uint32_t)((t0 - last_us) / 1000);
+        if (gap > s_ts_gap_max_ms) s_ts_gap_max_ms = gap;
+        if (gap >= 50) s_ts_gaps_50ms++;
+    }
+    last_us = t0;
+    s_ts_reads++;
+    if ((uint32_t)(t1 - t0) > s_ts_read_max_us) s_ts_read_max_us = (uint32_t)(t1 - t0);
+    if (pressed) {
+        s_ts_pressed_reads++;
+        if (!was_pressed) { s_ts_presses++; press_start_us = t0; }
+    } else if (was_pressed) {
+        const uint32_t d = (uint32_t)((t0 - press_start_us) / 1000);
+        if (d < s_ts_press_min_ms) s_ts_press_min_ms = d;
+    }
+    was_pressed = pressed;
 
     // Screen asleep: a touch wakes it up without acting on the UI (otherwise a button would be pressed blindly)
     if (pressed && s_screen_asleep) {

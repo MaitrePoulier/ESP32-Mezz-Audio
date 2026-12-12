@@ -1,17 +1,18 @@
-// Home screen: the audio feed.
+// Audio feed screen (details of the Bluetooth stream).
 //
-// Built in code (not SquareLine) and kept for the whole run: shown at boot. First of the screens changed by a
-// horizontal swipe (GuiEngine: Bluetooth - Game of Life - System).
+// Built in code (not SquareLine) and kept for the whole run. Second of the screens changed by a horizontal swipe
+// (GuiEngine: Player - Bluetooth - Game of Life - System).
 // Refresh: VU meters every 50 ms, texts (and the Bluetooth signal) every 200 ms and only when they change (lv_label_set_text redraws even with
 // the same text), and only while the screen is displayed: the UI stays light for the audio path.
 // Fonts: ui_font_Big / Medium / Small hold Latin-1 (accents); ui_font_Huge and ui_font_Number are ASCII only.
-// Texts from the phone (device name, title, artist, album) are UTF-8: latin1_only() maps them to what the fonts hold.
+// Texts from the phone (device name, title, artist, album) are UTF-8: ui_latin1_only() maps them to what the fonts hold.
 
 #include "AudioScreen.h"
 #include "AudioOut.h"
 #include "BtAudio.h"
 #include "Dac.h"
 #include "ui.h"
+#include "UiWidgets.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -52,6 +53,7 @@ static lv_obj_t *s_signal, *s_signal_bars[4];
 static lv_obj_t *s_title, *s_artist, *s_volume, *s_track_bar, *s_track_time;
 static lv_obj_t *s_val_codec, *s_val_out, *s_val_clock, *s_val_buffer, *s_val_loss;
 static lv_obj_t *s_buffer_bar;
+static lv_obj_t *s_quality;   // Rating of the source, drawn (UiWidgets)
 static vu_t s_vu[2];
 static lv_timer_t *s_timer = NULL;
 static uint32_t s_tick = 0;
@@ -67,51 +69,6 @@ static void set_color(lv_obj_t *obj, uint32_t color)
     if (!lv_color_eq(lv_obj_get_style_text_color(obj, LV_PART_MAIN), c)) {
         lv_obj_set_style_text_color(obj, c, LV_PART_MAIN);
     }
-}
-
-// UTF-8 -> what the Latin-1 fonts can draw: U+0000..U+00FF kept, usual typographic signs mapped to ASCII,
-// anything else (emoji, other scripts) shown as '?'. Output stays UTF-8 (LVGL decodes UTF-8).
-static void latin1_only(char *dst, size_t size, const char *src)
-{
-    size_t o = 0;
-    const uint8_t *p = (const uint8_t *)src;
-    while (*p != 0 && o + 4 < size) {
-        uint32_t cp;
-        int n;
-        if (*p < 0x80) { cp = *p; n = 1; }
-        else if ((*p & 0xE0) == 0xC0) { cp = *p & 0x1F; n = 2; }
-        else if ((*p & 0xF0) == 0xE0) { cp = *p & 0x0F; n = 3; }
-        else if ((*p & 0xF8) == 0xF0) { cp = *p & 0x07; n = 4; }
-        else { p++; continue; }   // Stray continuation byte
-        int i = 1;
-        for (; i < n && (p[i] & 0xC0) == 0x80; i++) cp = (cp << 6) | (p[i] & 0x3F);
-        p += i;
-        if (i < n) cp = '?';      // Truncated sequence
-        const char *map = NULL;
-        switch (cp) {
-            case 0x2018: case 0x2019: case 0x201A: case 0x2032: map = "'"; break;
-            case 0x201C: case 0x201D: case 0x201E: case 0x2033: map = "\""; break;
-            case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014: case 0x2212: map = "-"; break;
-            case 0x2026: map = "..."; break;
-            case 0x2022: case 0x2027: map = "\xC2\xB7"; break;   // Middle dot
-            case 0x00A0: case 0x2002: case 0x2003: case 0x2009: case 0x202F: map = " "; break;
-            case 0xFE0F: case 0x200B: case 0x200D: case 0xFEFF: map = ""; break;   // Invisible
-            default: break;
-        }
-        if (map != NULL) {
-            for (; *map != 0 && o + 1 < size; map++) dst[o++] = *map;
-        } else if (cp < 0x20) {
-            dst[o++] = ' ';
-        } else if (cp < 0x80) {
-            dst[o++] = (char)cp;
-        } else if (cp <= 0xFF) {
-            dst[o++] = (char)(0xC0 | (cp >> 6));
-            dst[o++] = (char)(0x80 | (cp & 0x3F));
-        } else {
-            dst[o++] = '?';
-        }
-    }
-    dst[o] = 0;
 }
 
 static void ms_text(uint32_t ms, char *out, size_t size)
@@ -274,11 +231,11 @@ static void update_track(const BtAudio_status_t &bt, const AudioOut_stats_t &out
         set_color(s_title, COLOR_TEXT);
         set_text(s_artist, "Console : audio stop pour revenir au Bluetooth");
     } else if (bt.connected && bt.title[0] != 0) {
-        latin1_only(text, sizeof(text), bt.title);
+        ui_latin1_only(text, sizeof(text), bt.title);
         set_text(s_title, text);
         set_color(s_title, COLOR_TEXT);
-        latin1_only(a, sizeof(a), bt.artist);
-        latin1_only(b, sizeof(b), bt.album);
+        ui_latin1_only(a, sizeof(a), bt.artist);
+        ui_latin1_only(b, sizeof(b), bt.album);
         snprintf(text, sizeof(text), "%s%s%s", a, (a[0] && b[0]) ? "  \xC2\xB7  " : "", b);
         set_text(s_artist, text);
     } else {
@@ -357,7 +314,7 @@ static void update_texts(void)
             set_text(s_state, bt.playing ? "LECTURE" : "PAUSE");
             set_color(s_state, bt.playing ? COLOR_PLAY : COLOR_PAUSE);
             char name[64];
-            latin1_only(name, sizeof(name), bt.peer_name);
+            ui_latin1_only(name, sizeof(name), bt.peer_name);
             snprintf(text, sizeof(text), "Connecté à %s", name[0] ? name : "...");
             set_text(s_peer, text);
         }
@@ -369,6 +326,7 @@ static void update_texts(void)
     if (out.tone) {
         set_text(s_val_codec, "Sinus à -12 dBFS");
         set_color(s_val_codec, COLOR_TEXT);
+        ui_quality_set(s_quality, BT_QUALITY_UNKNOWN);
     } else {
         // Quality of the source: codec, bit rate at the negotiated max, resolution, rating in colour
         if (bt.codec_kbps != 0) {
@@ -385,15 +343,15 @@ static void update_texts(void)
             if (bt.codec_vbr && bt.codec_peak_kbps != 0) {
                 snprintf(peak, sizeof(peak), " (pointe %" PRIu32 ")", bt.codec_peak_kbps);
             }
-            snprintf(text, sizeof(text), "%s, %s%" PRIu32 " kb/s%s, 16 bits %s kHz : %s", bt.codec_short,
-                     bt.codec_kbps_measured ? "" : "max ", bt.codec_kbps, peak, khz,
-                     BtAudio_qualityName(bt.codec_quality));
+            snprintf(text, sizeof(text), "%s, %s%" PRIu32 " kb/s%s, 16 bits %s kHz", bt.codec_short,
+                     bt.codec_kbps_measured ? "" : "max ", bt.codec_kbps, peak, khz);
             set_text(s_val_codec, text);
         } else {
             set_text(s_val_codec, bt.codec[0] ? bt.codec : "-");
         }
-        static const uint32_t quality_color[] = {COLOR_TEXT, COLOR_WARN, COLOR_PAUSE, COLOR_PLAY, COLOR_ACCENT};
-        set_color(s_val_codec, quality_color[bt.codec_quality <= BT_QUALITY_VERY_HIGH ? bt.codec_quality : 0]);
+        // Rating: the text in its colour and the dots (basse 1 .. très haute 4)
+        set_color(s_val_codec, bt.codec_quality != BT_QUALITY_UNKNOWN ? ui_quality_color(bt.codec_quality) : COLOR_TEXT);
+        ui_quality_set(s_quality, bt.codec_quality);
     }
 
     // Output and clock
@@ -498,6 +456,9 @@ static void create(void)
     static constexpr int32_t ROW = 25;
     lv_obj_t *info = card(s_scr, 16, 220, 768, 5 * ROW + 22);
     s_val_codec = row(info, 0 * ROW, "Codec");
+    lv_obj_set_width(s_val_codec, 548);
+    s_quality = ui_quality_create(info);
+    lv_obj_set_pos(s_quality, 744 - UI_QUALITY_W, (big_h - UI_QUALITY_H) / 2);
     s_val_out = row(info, 1 * ROW, "Sortie");
     s_val_clock = row(info, 2 * ROW, "Horloge");
     s_val_buffer = row(info, 3 * ROW, "Tampon");

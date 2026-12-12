@@ -66,6 +66,7 @@ typedef struct {
     // AVRCP (connected source that supports it)
     bool avrcp;                 // AVRCP controller connected
     bool abs_volume;            // The phone drives the volume (absolute volume)
+    bool player_playing;        // Play status of the phone's player (AVRCP)
     char title[96];             // UTF-8 as sent by the phone; empty if unknown
     char artist[64];
     char album[64];
@@ -73,6 +74,16 @@ typedef struct {
     uint32_t track_pos_ms;      // 0xFFFFFFFF: unknown
 } BtAudio_status_t;
 void BtAudio_getStatus(BtAudio_status_t *status);   // Any task
+
+// Player commands from the screen, sent to the phone over AVRCP (no effect without an AVRCP connection)
+typedef enum {
+    BT_CMD_PLAY_PAUSE,          // Pause if the phone plays, else play
+    BT_CMD_NEXT,
+    BT_CMD_PREVIOUS,
+} BtAudio_cmd_t;
+void BtAudio_command(BtAudio_cmd_t cmd);   // Any task, never blocks
+// Volume set on the board (AVRCP scale 0..127): applied by AudioOut and notified to the phone, whose slider follows
+void BtAudio_setVolume(uint8_t avrcp_volume);
 
 // Bluetooth Classic TX power, dBm
 typedef struct {
