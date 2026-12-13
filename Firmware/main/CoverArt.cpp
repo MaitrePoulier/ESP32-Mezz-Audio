@@ -1,5 +1,7 @@
 // Cover art: JPEG from the phone (AVRCP cover art, BIP linked thumbnail) -> hardware JPEG decoder -> square RGB565
 // image of COVER_ART_PX for the player screen.
+// The cover art requests (BtAudio.cpp) follow the ESP-IDF example avrcp_ct_cover_art (public domain: Unlicense OR
+// CC0-1.0); the decoding and scaling below are ours.
 //
 // - The JPEG arrives in parts in the BTC task (ESP_AVRC_CT_COVER_ART_DATA_EVT): copied into one input buffer
 //   allocated once in PSRAM (aligned for the decoder's DMA). An image larger than that buffer is dropped.
@@ -24,8 +26,11 @@
 
 static const char *TAG = "CoverArt";
 
-static constexpr size_t IN_MAX = 128 * 1024;      // Largest JPEG kept (thumbnails: about 5..30 KB)
-static constexpr uint32_t SRC_MAX = 1024;         // Largest source side decoded (temporary buffer: 2 MB)
+// Largest JPEG kept: AVRCP thumbnails are about 5..30 KB, covers embedded in FLAC files (µSD) often 100..500 KB
+static constexpr size_t IN_MAX = 512 * 1024;
+// Largest source side decoded: the temporary RGB565 image is allocated at the real size (1600 x 1600: 5 MB of PSRAM;
+// if that fails, no cover)
+static constexpr uint32_t SRC_MAX = 1600;
 static constexpr int PX = COVER_ART_PX;
 
 extern const uint8_t test_jpg_start[] asm("_binary_cover_test_jpg_start");

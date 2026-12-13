@@ -14,6 +14,8 @@ extern "C" {
 #endif
 
 esp_err_t BtAudio_init(void);   // Controller + Bluedroid + A2DP sink. Call from a task on core 0
+esp_err_t BtAudio_deinit(void); // All stopped and released (web radio); BtAudio_init starts it again. Core 0 too
+bool BtAudio_isRunning(void);
 void BtAudio_printStatus(void); // Console
 
 // Quality of the source stream, from its bit rate (measured on the received frames when known, otherwise the

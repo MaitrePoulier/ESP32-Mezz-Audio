@@ -4,6 +4,8 @@
 #include "GuiEngine.h"
 #include "AudioScreen.h"
 #include "PlayerScreen.h"
+#include "RadioScreen.h"
+#include "MusicScreen.h"
 #include <stdio.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -329,11 +331,11 @@ static void update_backlight(lv_timer_t * timer)
         LcdDriver_screen_sleep(request == 1);
     }
     if (s_screen_hold == 2) {          // Resume: full timeout counted from now
-        lv_display_trigger_activity(NULL);
+        lv_display_trigger_activity(lv_display_get_default());
         s_screen_hold = 0;
     }
     // Game of Life or red low-battery warning: no automatic sleep (full timeout again once the game is left)
-    if (life_is_running() || s_battery_low) lv_display_trigger_activity(NULL);
+    if (life_is_running() || s_battery_low) lv_display_trigger_activity(lv_display_get_default());
     if (s_screen_hold == 0 && !LcdDriver_screen_is_asleep() &&
         lv_display_get_inactive_time(NULL) > SCREEN_TIMEOUT_MS) {
         LcdDriver_screen_sleep(true);
@@ -747,8 +749,8 @@ static void nav_gesture_cb(lv_event_t *e);
 static void life_show(void)
 {
     if (s_life != NULL) return;
-    const int32_t w = lv_display_get_horizontal_resolution(NULL);
-    const int32_t h = lv_display_get_vertical_resolution(NULL);
+    const int32_t w = lv_display_get_horizontal_resolution(lv_display_get_default());
+    const int32_t h = lv_display_get_vertical_resolution(lv_display_get_default());
     const uint32_t stride_bytes = lv_draw_buf_width_to_stride(w, LV_COLOR_FORMAT_RGB565);
     life_t *l = (life_t *)heap_caps_calloc(1, sizeof(life_t), MALLOC_CAP_SPIRAM);
     if (l != NULL) {
@@ -883,18 +885,20 @@ static void setting_screen_load_cb(lv_event_t * e)
 }
 
 // =========================================================================
-// Screen navigation: a horizontal swipe moves along Player - Bluetooth (audio feed) - Game of Life - System (Setting), without
+// Screen navigation: a horizontal swipe moves along Player - Source (audio feed) - Radio - Music (µSD) - Game of Life - System (Setting), without
 // wrapping around. Finger towards the left: next screen; towards the right: previous one. The Wi-Fi screen is reached
 // from System (its own button) and comes back there. The Game of Life only exists while shown (created by life_show,
 // deleted when left).
 // =========================================================================
 
-enum { NAV_PLAYER = 0, NAV_AUDIO, NAV_LIFE, NAV_SYSTEM, NAV_COUNT };
+enum { NAV_PLAYER = 0, NAV_AUDIO, NAV_RADIO, NAV_MUSIC, NAV_LIFE, NAV_SYSTEM, NAV_COUNT };
 
 static int nav_current(void)
 {
     lv_obj_t *scr = lv_screen_active();
     if (scr != NULL && scr == PlayerScreen_get()) return NAV_PLAYER;
+    if (scr != NULL && scr == RadioScreen_get()) return NAV_RADIO;
+    if (scr != NULL && scr == MusicScreen_get()) return NAV_MUSIC;
     if (scr != NULL && scr == AudioScreen_get()) return NAV_AUDIO;
     if (life_is_running() && scr == lv_obj_get_screen(s_life->canvas)) return NAV_LIFE;
     if (scr != NULL && scr == ui_Setting) return NAV_SYSTEM;
@@ -903,7 +907,7 @@ static int nav_current(void)
 
 const char *GuiEngine_screenName(void)
 {
-    static const char *const names[NAV_COUNT] = {"lecteur", "bluetooth", "vie", "systeme"};
+    static const char *const names[NAV_COUNT] = {"lecteur", "source", "radio", "musique", "vie", "systeme"};
     if (LcdDriver_screen_is_asleep()) return "veille";
     const int n = nav_current();
     return n >= 0 ? names[n] : "autre";
@@ -916,6 +920,12 @@ static void nav_go(int to)
     switch (to) {
         case NAV_PLAYER:
             lv_screen_load_anim(PlayerScreen_get(), LV_SCREEN_LOAD_ANIM_FADE_ON, 100, 0, leaving_life);
+            break;
+        case NAV_RADIO:
+            lv_screen_load_anim(RadioScreen_get(), LV_SCREEN_LOAD_ANIM_FADE_ON, 100, 0, leaving_life);
+            break;
+        case NAV_MUSIC:
+            lv_screen_load_anim(MusicScreen_get(), LV_SCREEN_LOAD_ANIM_FADE_ON, 100, 0, leaving_life);
             break;
         case NAV_AUDIO:
             lv_screen_load_anim(AudioScreen_get(), LV_SCREEN_LOAD_ANIM_FADE_ON, 100, 0, leaving_life);
@@ -1252,10 +1262,19 @@ void GuiEngine_init(void)
                 lv_obj_add_event_cb(ui_Setting, setting_screen_load_cb, LV_EVENT_SCREEN_LOAD_START, NULL);
                 lv_obj_add_event_cb(ui_Setting, nav_gesture_cb, LV_EVENT_GESTURE, NULL);
             }
+            // Screens built in code: their LVGL objects in PSRAM too (malloc in PSRAM first, as ui_init_psram),
+            // before the audio and the Bluetooth start (no other task allocates meanwhile). About 20 KB of internal
+            // SRAM kept for the Bluetooth controller and the WiFi.
+            heap_caps_malloc_extmem_enable(0);
             AudioScreen_show();    // Built (kept for the whole run), then the home screen on top
             lv_obj_add_event_cb(AudioScreen_get(), nav_gesture_cb, LV_EVENT_GESTURE, NULL);
+            RadioScreen_create();
+            lv_obj_add_event_cb(RadioScreen_get(), nav_gesture_cb, LV_EVENT_GESTURE, NULL);
+            MusicScreen_create();
+            lv_obj_add_event_cb(MusicScreen_get(), nav_gesture_cb, LV_EVENT_GESTURE, NULL);
             PlayerScreen_show();   // Home screen: the player
             lv_obj_add_event_cb(PlayerScreen_get(), nav_gesture_cb, LV_EVENT_GESTURE, NULL);
+            heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
 
             // Hardware and screens ready: GuiEngine_init released
             xTaskNotifyGive((TaskHandle_t)pvParameters);

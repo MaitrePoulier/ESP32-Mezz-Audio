@@ -31,6 +31,8 @@
 #include "SdCard.h"
 #include "AudioOut.h"
 #include "BtAudio.h"
+#include "WebRadio.h"
+#include "SdPlayer.h"
 #include "CoverArt.h"
 #include <dirent.h>
 #include <sys/stat.h>
@@ -333,6 +335,10 @@ static int wifi_forget(int argc, char **argv) {
     return err == ESP_OK ? 0 : 1;
 }
 
+// Same as the switch of the Wi-Fi screen (saved in NVS)
+static int wifi_on(int argc, char **argv) { MyWifiSetEnabled(true); return 0; }
+static int wifi_off(int argc, char **argv) { MyWifiSetEnabled(false); return 0; }
+
 static const subcmd_t wifi_subs[] = {
     {"list", "", 0, 0, &wifi_list, "Saved networks (max 10, passwords not shown)."},
     {"scan", "", 0, 0, &wifi_scan, "Networks in range with their signal strength."},
@@ -340,8 +346,10 @@ static const subcmd_t wifi_subs[] = {
      "Add or update a saved network, then connect and sync the time (quote an SSID with spaces). Without a "
      "password, a saved network keeps its password. Refused while the WiFi is off (Wi-Fi screen)."},
     {"forget", "<ssid|number>", 1, 1, &wifi_forget, "Delete a saved network (number shown by 'wifi list')."},
+    {"on", "", 0, 0, &wifi_on, "Switch the WiFi on (as the Wi-Fi screen does, saved)."},
+    {"off", "", 0, 0, &wifi_off, "Switch the WiFi off (saved): no time sync, no web radio."},
 };
-static const command_t wifi_cmd = {"wifi", "WiFi networks used for the time sync (SNTP).", wifi_subs,
+static const command_t wifi_cmd = {"wifi", "WiFi networks used for the time sync (SNTP) and the web radio.", wifi_subs,
                                    COUNT_OF(wifi_subs), 0, nullptr};
 
 // ============================================================================
@@ -826,11 +834,26 @@ static int audio_drift(int argc, char **argv) {
     return 0;
 }
 
+// Volume in percent (AVRCP scale behind it): applied by AudioOut, and told to the phone in Bluetooth mode
+static int audio_volume(int argc, char **argv) {
+    if (argc == 2) {
+        const long pct = strtol(argv[1], nullptr, 10);
+        if (pct < 0 || pct > 100) return USAGE_ERROR;
+        const uint8_t v = (uint8_t)((pct * 127 + 50) / 100);
+        if (WebRadio_isRadioMode()) AudioOut_setVolume(v);
+        else BtAudio_setVolume(v);
+    }
+    const uint8_t v = AudioOut_getVolume();
+    printf("Volume : %d %% (%u/127)\n", (v * 100 + 63) / 127, v);
+    return 0;
+}
+
 static const subcmd_t audio_subs[] = {
     {"status", "", 0, 0, &audio_status, "Audio output (DAC, I2S pins, rate, buffer, counters) and Bluetooth A2DP."},
     {"tone", "[Hz]", 0, 1, &audio_tone,
      "Play a sine on both channels at -12 dBFS instead of the stream (20 to 20000 Hz, default 1000)."},
     {"stop", "", 0, 0, &audio_stop, "Stop the test tone."},
+    {"volume", "[%]", 0, 1, &audio_volume, "Show or set the volume, 0 to 100 %."},
     {"drift", "[auto|ppm]", 0, 1, &audio_drift,
      "Drift correction (APLL follows the source clock): auto (default), or a fixed offset in ppm (-300 to 300) "
      "to test it; 'audio status' shows the output rate measured on the crystal."},
@@ -937,6 +960,147 @@ static const command_t bt_cmd = {"bt", "Bluetooth: state, signal strength, TX po
                                  0, nullptr};
 
 // ============================================================================
+// radio
+// ============================================================================
+
+static int radio_status(int argc, char **argv) { WebRadio_printStatus(); return 0; }
+static int radio_list(int argc, char **argv) { WebRadio_printList(); return 0; }
+
+static int radio_play(int argc, char **argv) {
+    const long n = argc > 1 ? strtol(argv[1], nullptr, 10) : -1;
+    if (argc > 1 && WebRadio_station((int)n) == nullptr) return USAGE_ERROR;
+    if (argc > 1) WebRadio_play((int)n);
+    else WebRadio_toggle();
+    printf("Demandé (Bluetooth arrêté si besoin) : 'radio status' pour suivre\n");
+    return 0;
+}
+
+static int radio_url(int argc, char **argv) {
+    if (strncmp(argv[1], "http://", 7) != 0 && strncmp(argv[1], "https://", 8) != 0) return USAGE_ERROR;
+    WebRadio_playUrl(argv[1]);
+    printf("Demandé : 'radio status' pour suivre\n");
+    return 0;
+}
+
+static int radio_stop(int argc, char **argv) { WebRadio_stop(); return 0; }
+static int radio_next(int argc, char **argv) { WebRadio_step(1); return 0; }
+static int radio_prev(int argc, char **argv) { WebRadio_step(-1); return 0; }
+static int radio_bt(int argc, char **argv) {
+    WebRadio_toBluetooth();
+    printf("Retour au Bluetooth demandé (WiFi arrêté)\n");
+    return 0;
+}
+
+static const subcmd_t radio_subs[] = {
+    {"status", "", 0, 0, &radio_status, "Mode, station, stream (codec, rate, bit rate), buffer, WiFi."},
+    {"list", "", 0, 0, &radio_list, "Stations (* = last one played)."},
+    {"play", "[n]", 0, 1, &radio_play,
+     "Play station n (or the current one): stops the Bluetooth and connects the WiFi if needed."},
+    {"url", "<url>", 1, 1, &radio_url, "Play any http(s) stream (MP3, AAC, FLAC, Ogg)."},
+    {"stop", "", 0, 0, &radio_stop, "Stop the stream (radio mode kept)."},
+    {"next", "", 0, 0, &radio_next, "Next station."},
+    {"prev", "", 0, 0, &radio_prev, "Previous station."},
+    {"bt", "", 0, 0, &radio_bt, "Back to Bluetooth: radio and WiFi off, Bluetooth on."},
+};
+static const command_t radio_cmd = {"radio", "Web radio over WiFi (exclusive with the Bluetooth).", radio_subs,
+                                    COUNT_OF(radio_subs), 0, nullptr};
+
+// ============================================================================
+// music (µSD player)
+// ============================================================================
+
+// Path on the card: "Albums/X" -> "/sdcard/Albums/X" ("" or "/" -> the root)
+static void music_path(char *dst, size_t size, const char *arg) {
+    while (*arg == '/') arg++;
+    if (strncmp(arg, "sdcard", 6) == 0 && (arg[6] == '/' || arg[6] == 0)) arg += arg[6] ? 7 : 6;
+    if (*arg == 0) snprintf(dst, size, "%s", SD_PLAYER_ROOT);
+    else snprintf(dst, size, "%s/%s", SD_PLAYER_ROOT, arg);
+    const size_t n = strlen(dst);
+    if (n > 1 && dst[n - 1] == '/') dst[n - 1] = 0;
+}
+
+static int music_status(int argc, char **argv) { SdPlayer_printStatus(); return 0; }
+
+static int music_ls(int argc, char **argv) {
+    char dir[SD_PLAYER_PATH_MAX];
+    music_path(dir, sizeof(dir), argc > 1 ? argv[1] : "");
+    SdPlayer_entry_t *e = nullptr;
+    const int n = SdPlayer_list(dir, &e);
+    if (n < 0) { printf("Dossier illisible : %s\n", dir); return 1; }
+    int files = 0;
+    for (int i = 0; i < n; i++) {
+        if (e[i].dir) printf("  [%s]\n", e[i].name);
+        else printf("  %3d  %s\n", files++, e[i].name);
+    }
+    printf("%s : %d élément(s), %d fichier(s) FLAC / MP3\n", dir, n, files);
+    SdPlayer_freeList(e);
+    return 0;
+}
+
+static int music_play(int argc, char **argv) {
+    char path[SD_PLAYER_PATH_MAX];
+    music_path(path, sizeof(path), argv[1]);
+    if (argc > 2) SdPlayer_play(path, (int)strtol(argv[2], nullptr, 10));
+    else SdPlayer_playPath(path);
+    printf("Demandé (Bluetooth ou radio arrêtés si besoin) : 'music status' pour suivre\n");
+    return 0;
+}
+
+static int music_toggle(int argc, char **argv) { SdPlayer_toggle(); return 0; }
+static int music_next(int argc, char **argv) { SdPlayer_step(1); return 0; }
+static int music_prev(int argc, char **argv) { SdPlayer_step(-1); return 0; }
+static int music_stop(int argc, char **argv) { SdPlayer_stop(); return 0; }
+static int music_seek(int argc, char **argv) {
+    SdPlayer_seek((uint32_t)(strtod(argv[1], nullptr) * 1000.0));
+    return 0;
+}
+
+// Creates the folders of path (not its last element)
+static void make_parents(const char *path) {
+    char p[SD_PLAYER_PATH_MAX];
+    strlcpy(p, path, sizeof(p));
+    for (char *c = p + strlen(SD_PLAYER_ROOT) + 1; *c; c++) {
+        if (*c != '/') continue;
+        *c = 0;
+        mkdir(p, 0775);
+        *c = '/';
+    }
+}
+
+static int music_get(int argc, char **argv) {
+    char dest[SD_PLAYER_PATH_MAX];
+    music_path(dest, sizeof(dest), argv[2]);
+    make_parents(dest);
+    return SdPlayer_download(argv[1], dest) ? 0 : 1;
+}
+
+static int music_rm(int argc, char **argv) {
+    char path[SD_PLAYER_PATH_MAX];
+    music_path(path, sizeof(path), argv[1]);
+    if (unlink(path) == 0) { printf("Effacé : %s\n", path); return 0; }
+    if (rmdir(path) == 0) { printf("Dossier effacé : %s\n", path); return 0; }
+    printf("Impossible d'effacer %s\n", path);
+    return 1;
+}
+
+static const subcmd_t music_subs[] = {
+    {"status", "", 0, 0, &music_status, "State, folder, track, format, position, decoder load."},
+    {"ls", "[folder]", 0, 1, &music_ls, "Folders and FLAC files (numbers: index for 'play')."},
+    {"play", "<folder|file> [n]", 1, 2, &music_play,
+     "Play a folder (from file n) or a file: stops the Bluetooth or the radio first."},
+    {"toggle", "", 0, 0, &music_toggle, "Pause / resume (stopped: plays the track again)."},
+    {"next", "", 0, 0, &music_next, "Next track."},
+    {"prev", "", 0, 0, &music_prev, "Previous track (after 3 s: start of the track)."},
+    {"stop", "", 0, 0, &music_stop, "Stop (µSD mode kept)."},
+    {"seek", "<s>", 1, 1, &music_seek, "Go to that second of the track."},
+    {"get", "<url> <file>", 2, 2, &music_get,
+     "Copy a file from an HTTP server to the card (WiFi connected: radio mode)."},
+    {"rm", "<file|folder>", 1, 1, &music_rm, "Delete a file or an empty folder."},
+};
+static const command_t music_cmd = {"music", "µSD player: FLAC files (exclusive with the Bluetooth and the radio).",
+                                    music_subs, COUNT_OF(music_subs), 0, nullptr};
+
+// ============================================================================
 // cpu
 // ============================================================================
 
@@ -1014,6 +1178,8 @@ void register_custom_commands(void) {
     register_command(&cover_cmd);
     register_command(&audio_cmd);
     register_command(&bt_cmd);
+    register_command(&radio_cmd);
+    register_command(&music_cmd);
     register_command(&cpu_cmd);
 }
 

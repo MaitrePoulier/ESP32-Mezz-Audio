@@ -2,6 +2,8 @@
 //
 // Taken from the A2DP sink of the first prototype (ESP-IDF 6.1 example a2dp_sink_stream on a classic ESP32) and the
 // IDF AVRCP helpers (examples/bluetooth/bluedroid/classic_bt/common/avrcp_utils), without the helper components.
+// The AAC decoding follows the IDF example a2dp_sink_stream_aac and the cover art the example avrcp_ct_cover_art.
+// The ESP-IDF examples are in the public domain (SPDX "Unlicense OR CC0-1.0", Espressif Systems).
 // - The Bluedroid callbacks run in the BTC task: they only store state and post requests. Commands to the stack
 //   (AVRCP requests, RSSI reads) are sent by the bt_app task, never from the BTC task itself (each command is a
 //   message to the BTC task: posting to its own full queue would block it).
@@ -71,8 +73,10 @@ static constexpr uint32_t UNKNOWN = 0xFFFFFFFF;
 static bool s_ready = false;
 static std::atomic<int> s_conn_state{ESP_A2D_CONNECTION_STATE_DISCONNECTED};
 static std::atomic<int> s_audio_state{ESP_A2D_AUDIO_STATE_SUSPEND};
+static std::atomic<bool> s_a2d_deinit_done{false};   // A2DP sink deinit confirmed (BtAudio_deinit)
 static std::atomic<uint32_t> s_rate{0};
 static esp_bd_addr_t s_peer = {0};
+static std::atomic<esp_a2d_conn_hdl_t> s_a2d_hdl{0};   // A2DP connection of the source (BtAudio_deinit)
 
 static std::atomic<bool> s_rssi_valid{false};
 static std::atomic<int> s_rssi{0};
@@ -654,6 +658,7 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
                      bda[3], bda[4], bda[5]);
             if (state == ESP_A2D_CONNECTION_STATE_CONNECTED) {
                 memcpy(s_peer, bda, sizeof(s_peer));
+                s_a2d_hdl = param->conn_stat.conn_hdl;
                 set_text(s_peer_name, sizeof(s_peer_name), "");
                 esp_bt_gap_read_remote_name(s_peer);   // Answer: ESP_BT_GAP_READ_REMOTE_NAME_EVT
                 // One source at a time: hidden while it is connected
@@ -716,6 +721,8 @@ static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
             if (param->a2d_prof_stat.init_state == ESP_A2D_INIT_SUCCESS) {
                 post(REQ_REGISTER_SEPS);
                 post(REQ_SET_DELAY, 44100);
+            } else {
+                s_a2d_deinit_done = true;
             }
             break;
         case ESP_A2D_SNK_SET_DELAY_VALUE_EVT:
@@ -1140,7 +1147,7 @@ static void bt_app_task(void *)
         }
         const bool connected = s_conn_state.load() == ESP_A2D_CONNECTION_STATE_CONNECTED;
         probe_window(connected);
-        if (!connected) continue;
+        if (!connected || !s_ready) continue;
         esp_bt_gap_read_rssi_delta(s_peer);   // Answer: ESP_BT_GAP_READ_RSSI_DELTA_EVT
         if (s_audio_state.load() == ESP_A2D_AUDIO_STATE_STARTED &&
             xTaskGetTickCount() - last_status >= pdMS_TO_TICKS(PLAY_STATUS_PERIOD_MS)) {
@@ -1172,9 +1179,14 @@ esp_err_t BtAudio_init(void)
     if (s_ready) return ESP_OK;
     log_sram("avant");
 
-    // Classic only: give the BLE controller memory back to the heap
-    esp_err_t err = esp_bt_controller_mem_release(ESP_BT_MODE_BLE);
-    if (err != ESP_OK) ESP_LOGW(TAG, "Libération de la mémoire BLE : %s", esp_err_to_name(err));
+    // Classic only: give the BLE controller memory back to the heap (once: it cannot be taken back)
+    static bool ble_released = false;
+    esp_err_t err = ESP_OK;
+    if (!ble_released) {
+        ble_released = true;
+        err = esp_bt_controller_mem_release(ESP_BT_MODE_BLE);
+        if (err != ESP_OK) ESP_LOGW(TAG, "Libération de la mémoire BLE : %s", esp_err_to_name(err));
+    }
 
     // The S31 default controller configuration leaves the LE / BR/EDR members it does not set to zero, which is
     // fine in C but a -Wmissing-field-initializers error in C++
@@ -1212,19 +1224,27 @@ esp_err_t BtAudio_init(void)
     }
     esp_bt_gap_register_callback(gap_cb);
 
+    // The controller allocates its listener list again at each init (g_olc_acl_env) and refuses a node twice
+    s_probe_node.next = nullptr;
     probe_install();
-    s_dec_queue = xQueueCreate(DEC_QUEUE_LEN, sizeof(dec_msg_t));
-    if (s_dec_queue == nullptr ||
-        xTaskCreatePinnedToCoreWithCaps(bt_dec_task, "bt_dec", DEC_STACK, nullptr, DEC_PRIORITY, nullptr, 0,
-                                        TASK_STACK_CAPS) != pdPASS) {
-        err = ESP_ERR_NO_MEM;
-        goto fail;
+    // Tasks and queues: created at the first init, kept across BtAudio_deinit (idle meanwhile)
+    if (s_dec_queue == nullptr) {
+        s_dec_queue = xQueueCreate(DEC_QUEUE_LEN, sizeof(dec_msg_t));
+        if (s_dec_queue == nullptr ||
+            xTaskCreatePinnedToCoreWithCaps(bt_dec_task, "bt_dec", DEC_STACK, nullptr, DEC_PRIORITY, nullptr, 0,
+                                            TASK_STACK_CAPS) != pdPASS) {
+            err = ESP_ERR_NO_MEM;
+            goto fail;
+        }
     }
-    s_req_queue = xQueueCreate(16, sizeof(req_t));
-    if (s_req_queue == nullptr ||
-        xTaskCreatePinnedToCoreWithCaps(bt_app_task, "bt_app", 4096, nullptr, 6, nullptr, 0, TASK_STACK_CAPS) != pdPASS) {
-        err = ESP_ERR_NO_MEM;
-        goto fail;
+    if (s_req_queue == nullptr) {
+        s_req_queue = xQueueCreate(16, sizeof(req_t));
+        if (s_req_queue == nullptr ||
+            xTaskCreatePinnedToCoreWithCaps(bt_app_task, "bt_app", 4096, nullptr, 6, nullptr, 0, TASK_STACK_CAPS) !=
+                pdPASS) {
+            err = ESP_ERR_NO_MEM;
+            goto fail;
+        }
     }
 
     // AVRCP before A2DP: otherwise the stack enables A2DP without AVRCP and rejects the phone's AVCTP channel
@@ -1256,6 +1276,59 @@ fail:
     ESP_LOGE(TAG, "Init Bluetooth : %s", esp_err_to_name(err));
     return err;
 }
+
+// Bluetooth fully stopped (web radio): the source is disconnected, profiles, Bluedroid and the controller are
+// released, which gives their internal SRAM back. BtAudio_init starts it again. Call from a task on core 0.
+
+esp_err_t BtAudio_deinit(void)
+{
+    if (!s_ready) return ESP_OK;
+    ESP_LOGI(TAG, "Arrêt du Bluetooth");
+    s_ready = false;   // Requests and polling of bt_app stop here
+    esp_bt_gap_set_scan_mode(ESP_BT_NON_CONNECTABLE, ESP_BT_NON_DISCOVERABLE);
+    if (s_conn_state.load() == ESP_A2D_CONNECTION_STATE_CONNECTED) {
+        esp_a2d_sink_disconnect_by_handle(s_a2d_hdl.load());
+        for (int i = 0; i < 40 && s_conn_state.load() != ESP_A2D_CONNECTION_STATE_DISCONNECTED; i++) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+        }
+    }
+    // AVRCP before A2DP (the BTC task warns otherwise); both are posted to the BTC task
+    esp_avrc_ct_deinit();
+    esp_avrc_tg_deinit();
+    vTaskDelay(pdMS_TO_TICKS(100));
+    s_a2d_deinit_done = false;
+    esp_a2d_sink_deinit();
+    for (int i = 0; i < 40 && !s_a2d_deinit_done.load(); i++) vTaskDelay(pdMS_TO_TICKS(25));
+    esp_err_t err = esp_bluedroid_disable();
+    if (err == ESP_OK) err = esp_bluedroid_deinit();
+    if (err == ESP_OK) err = esp_bt_controller_disable();
+    if (err == ESP_OK) err = esp_bt_controller_deinit();
+    s_probe_on = false;
+    s_conn_state = ESP_A2D_CONNECTION_STATE_DISCONNECTED;
+    s_audio_state = ESP_A2D_AUDIO_STATE_SUSPEND;
+    s_rate = 0;
+    s_avrc_ct = false;
+    s_ct_hdl = ESP_AVRC_INVALID_CONN_HDL;
+    s_tg_hdl = ESP_AVRC_INVALID_CONN_HDL;
+    s_abs_volume = false;
+    s_vol_ntf_registered = false;
+    s_ca_supported = false;
+    s_ca_connected = false;
+    s_rssi_valid = false;
+    s_rssi_dbm_valid = false;
+    s_codec_type = BT_CODEC_NONE;
+    set_text(s_codec, sizeof(s_codec), "");
+    set_text(s_codec_short, sizeof(s_codec_short), "");
+    set_text(s_peer_name, sizeof(s_peer_name), "");
+    clear_track();
+    post(REQ_CA_RESET);
+    dec_post(DEC_CLOSE);
+    log_sram("après l'arrêt du");
+    if (err != ESP_OK) ESP_LOGE(TAG, "Arrêt du Bluetooth : %s", esp_err_to_name(err));
+    return err;
+}
+
+bool BtAudio_isRunning(void) { return s_ready; }
 
 static void ms_text(uint32_t ms, char *out, size_t size)
 {

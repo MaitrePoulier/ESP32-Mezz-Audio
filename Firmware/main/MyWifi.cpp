@@ -1,4 +1,5 @@
-// WiFi only for the time sync (SNTP), the console (wifi list|scan|connect|forget) and the Wi-Fi screen (WifiScreen.cpp)
+// WiFi for the time sync (SNTP), the console (wifi list|scan|connect|forget), the Wi-Fi screen (WifiScreen.cpp) and
+// the web radio (MyWifiStreamStart / Stop: the only use that keeps the driver up, while the Bluetooth is off)
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -38,6 +39,8 @@ static volatile bool s_wifi_stopped = false;     // MyWifiStop(): no WiFi operat
 static volatile bool s_wifi_enabled = true;      // Wi-Fi screen switch (NVS key "enabled"): false blocks the radio
 static esp_netif_t *s_sta_netif = nullptr;       // Station interface, only between wifi_driver_up and _down
 static bool s_migration_done = false;            // One-time import of the network saved by older firmware
+static volatile bool s_stream_active = false;    // Web radio: driver kept up, reconnects forever; other operations refused
+static volatile bool s_stream_has_ip = false;
 
 // List of the saved networks, kept in NVS (namespace "wifi_list").
 // The WiFi driver keeps only one network: it is switched to RAM storage, this list is the reference.
@@ -106,7 +109,7 @@ static void enabled_load(void)
 // Radio operations allowed: WiFi initialised, not stopped by MyWifiStop, switched on
 static bool wifi_usable(void)
 {
-    return s_wifi_lock != nullptr && !s_wifi_stopped && s_wifi_enabled;
+    return s_wifi_lock != nullptr && !s_wifi_stopped && s_wifi_enabled && !s_stream_active;
 }
 
 static int networks_find(const char *ssid)
@@ -122,6 +125,15 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         // Nothing: the connection is started explicitly by wifi_sync() after the scan
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        if (s_stream_active && !s_no_reconnect) {
+            // Web radio: try again as long as it plays (the radio task reconnects its stream once the IP is back)
+            const wifi_event_sta_disconnected_t *event = static_cast<const wifi_event_sta_disconnected_t *>(data);
+            if (s_stream_has_ip) ESP_LOGW(TAG, "WiFi perdu (raison %d) : reconnexion", event->reason);
+            s_stream_has_ip = false;
+            vTaskDelay(pdMS_TO_TICKS(500));
+            esp_wifi_connect();
+            return;
+        }
         if (s_no_reconnect) return;
         const wifi_event_sta_disconnected_t *event = static_cast<const wifi_event_sta_disconnected_t *>(data);
         if (++s_retry <= WIFI_MAX_RETRY) {
@@ -135,6 +147,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t *event = static_cast<const ip_event_got_ip_t *>(data);
         s_retry = 0;
+        s_stream_has_ip = true;
         ESP_LOGI(TAG, "WiFi connecté, IP " IPSTR, IP2STR(&event->ip_info.ip));
         xEventGroupSetBits(s_wifi_events, WIFI_GOT_IP_BIT);
         esp_netif_sntp_start();   // SNTP request as soon as the network is available
@@ -188,12 +201,10 @@ void MyWifiInit(void)
     if (s_wifi_lock == nullptr) return;
     ESP_LOGI(TAG, "WiFi initialized");
 
-    // Time of day at boot, then the WiFi driver is released (not when the WiFi is switched off)
-    if (!s_wifi_enabled) {
-        ESP_LOGI(TAG, "WiFi désactivé (écran Wi-Fi) : heure non synchronisée");
-        return;
-    }
-    MyWifiSyncTime();
+    // No time sync at boot (user, 2026-12-13): with the Bluetooth up, esp_wifi_init failed for lack of internal SRAM
+    // (32 KB free, largest block 31 KB) and took the low-water mark down to 12 KB. The time is synced whenever the
+    // WiFi connects: Wi-Fi screen, console "wifi connect", web radio (SNTP started on each IP).
+    ESP_LOGI(TAG, "Heure synchronisée à la prochaine connexion WiFi (écran Wi-Fi ou radio)");
 }
 
 
@@ -290,24 +301,10 @@ static esp_err_t sntp_wait_with_retries(void)
     return err;
 }
 
-// info (may be null): network, IP and RSSI of the connection, read before the driver is released.
-static esp_err_t wifi_sync(int preferred, WifiConnectInfo *info)
+// Driver up: scan, then the saved networks in range, strongest first ("preferred" first), until one gives an IP.
+// ESP_OK: connected (driver left up). info (may be null): network, IP and RSSI of the connection.
+static esp_err_t wifi_connect_best(int preferred, WifiConnectInfo *info)
 {
-    if (info != nullptr) memset(info, 0, sizeof(*info));
-    // Empty list: the driver is only started if the import of an older network has not been tried yet
-    if (s_network_count == 0 && s_migration_done) {
-        ESP_LOGW(TAG, "Aucun réseau WiFi enregistré : utilisez la commande wifi connect <ssid> <mot de passe>");
-        return ESP_ERR_NOT_FOUND;
-    }
-
-    s_no_reconnect = true;
-    esp_err_t err = wifi_driver_up();
-    if (err != ESP_OK) return err;
-    if (s_network_count == 0) {
-        ESP_LOGW(TAG, "Aucun réseau WiFi enregistré : utilisez la commande wifi connect <ssid> <mot de passe>");
-        wifi_driver_down();
-        return ESP_ERR_NOT_FOUND;
-    }
 
     // Best RSSI of each saved network (-128 = not seen)
     int rssi[WIFI_MAX_NETWORKS];
@@ -337,7 +334,7 @@ static esp_err_t wifi_sync(int preferred, WifiConnectInfo *info)
         }
     }
 
-    err = ESP_ERR_NOT_FOUND;
+    esp_err_t err = ESP_ERR_NOT_FOUND;
     if (count == 0) {
         ESP_LOGW(TAG, "Aucun réseau connu à portée (%d enregistré(s), voir wifi list)", s_network_count);
     }
@@ -371,7 +368,7 @@ static esp_err_t wifi_sync(int preferred, WifiConnectInfo *info)
                 wifi_ap_record_t ap = {};
                 info->rssi = (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) ? ap.rssi : rssi[order[c]];
             }
-            err = sntp_wait_with_retries();
+            err = ESP_OK;
             break;
         }
         ESP_LOGW(TAG, "Échec avec \"%s\", réseau suivant", net.ssid);
@@ -380,6 +377,29 @@ static esp_err_t wifi_sync(int preferred, WifiConnectInfo *info)
         vTaskDelay(pdMS_TO_TICKS(200));   // Lets the DISCONNECTED event pass before the next network
         err = ESP_FAIL;
     }
+    return err;
+}
+
+// info (may be null): network, IP and RSSI of the connection, read before the driver is released.
+static esp_err_t wifi_sync(int preferred, WifiConnectInfo *info)
+{
+    if (info != nullptr) memset(info, 0, sizeof(*info));
+    // Empty list: the driver is only started if the import of an older network has not been tried yet
+    if (s_network_count == 0 && s_migration_done) {
+        ESP_LOGW(TAG, "Aucun réseau WiFi enregistré : utilisez la commande wifi connect <ssid> <mot de passe>");
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    s_no_reconnect = true;
+    esp_err_t err = wifi_driver_up();
+    if (err != ESP_OK) return err;
+    if (s_network_count == 0) {
+        ESP_LOGW(TAG, "Aucun réseau WiFi enregistré : utilisez la commande wifi connect <ssid> <mot de passe>");
+        wifi_driver_down();
+        return ESP_ERR_NOT_FOUND;
+    }
+    err = wifi_connect_best(preferred, info);
+    if (err == ESP_OK) err = sntp_wait_with_retries();
 
     wifi_driver_down();
     if (err != ESP_OK) ESP_LOGW(TAG, "Heure non synchronisée (%s)", esp_err_to_name(err));
@@ -662,4 +682,60 @@ void MyWifiStop(void)
     wifi_driver_down();                    // Safety: no effect if the driver is already released
     xSemaphoreGive(s_wifi_lock);
     ESP_LOGI(TAG, "WiFi bloqué jusqu'au redémarrage");
+}
+
+
+// ============================================================================
+// Web radio: WiFi kept connected while it plays
+// ============================================================================
+
+esp_err_t MyWifiStreamStart(WifiConnectInfo *info)
+{
+    if (info != nullptr) memset(info, 0, sizeof(*info));
+    if (!wifi_usable()) return s_stream_active ? ESP_OK : ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(s_wifi_lock, portMAX_DELAY);
+    esp_err_t err = s_wifi_enabled ? ESP_OK : ESP_ERR_INVALID_STATE;
+    if (err == ESP_OK && s_network_count == 0 && s_migration_done) err = ESP_ERR_NOT_FOUND;
+    if (err == ESP_OK) err = wifi_driver_up();
+    if (err == ESP_OK) {
+        s_stream_has_ip = false;
+        err = s_network_count == 0 ? ESP_ERR_NOT_FOUND : wifi_connect_best(-1, info);
+        if (err == ESP_OK) {
+            // Throughput first (FLAC streams reach 1.4 Mb/s): no modem sleep between beacons
+            esp_wifi_set_ps(WIFI_PS_NONE);
+            s_stream_active = true;
+            s_no_reconnect = false;
+        } else {
+            wifi_driver_down();
+        }
+    }
+    xSemaphoreGive(s_wifi_lock);
+    if (err != ESP_OK) ESP_LOGW(TAG, "Radio : pas de connexion WiFi (%s)", esp_err_to_name(err));
+    return err;
+}
+
+void MyWifiStreamStop(void)
+{
+    if (s_wifi_lock == nullptr || !s_stream_active) return;
+    xSemaphoreTake(s_wifi_lock, portMAX_DELAY);
+    s_no_reconnect = true;
+    s_stream_active = false;
+    s_stream_has_ip = false;
+    wifi_driver_down();
+    xSemaphoreGive(s_wifi_lock);
+}
+
+bool MyWifiStreamConnected(void)
+{
+    return s_stream_active && s_stream_has_ip;
+}
+
+bool MyWifiStreamInfo(char *ssid, size_t ssid_size, int8_t *rssi)
+{
+    if (!MyWifiStreamConnected()) return false;
+    wifi_ap_record_t ap = {};
+    if (esp_wifi_sta_get_ap_info(&ap) != ESP_OK) return false;
+    if (ssid != nullptr) strlcpy(ssid, reinterpret_cast<const char *>(ap.ssid), ssid_size);
+    if (rssi != nullptr) *rssi = ap.rssi;
+    return true;
 }

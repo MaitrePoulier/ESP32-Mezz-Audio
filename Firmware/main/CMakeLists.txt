@@ -17,6 +17,10 @@ idf_component_register(
         "AudioOut.cpp"      # I2S output to the DAC of the mezzanine
         "BtAudio.cpp"       # Bluetooth A2DP sink
         "AudioScreen.cpp"   # Bluetooth screen: the audio feed in detail
+        "WebRadio.cpp"      # Web radio over WiFi; Bluetooth / radio mode switching
+        "RadioScreen.cpp"   # Radio screen: station list and what plays
+        "SdPlayer.cpp"      # µSD player: FLAC files (dr_flac), playlist = folder
+        "MusicScreen.cpp"   # Music screen: card folders and what plays
         "PlayerScreen.cpp"  # Home screen: player, volume, spectrum
         "UiWidgets.cpp"     # Pieces shared by the audio screens
         "DacPcm5122.cpp"    # DAC driver of the Adafruit PCM5122 board (CONFIG_AUDIO_MEZZ_PCM5122)
@@ -47,7 +51,11 @@ idf_component_register(
         esp_driver_i2s
         esp_hal_clock       # APLL sigma-delta fraction for the drift correction (AudioOut.cpp)
         bt
-        esp_audio_codec     # AAC decoder (BtAudio.cpp)
+        esp_audio_codec     # AAC decoder (BtAudio.cpp), MP3 / AAC / FLAC / Ogg decoders (WebRadio.cpp)
+        minimp3             # MP3 decoder of the web radio (components/minimp3)
+        dr_flac             # FLAC decoder of the µSD player (components/dr_flac)
+        esp_http_client     # Web radio streams
+        mbedtls             # HTTPS: certificate bundle (esp_crt_bundle.h)
         oi_sbc              # SBC decoder of Bluedroid, built outside the stack (components/oi_sbc)
         esp_driver_i2c
         esp_driver_tsens

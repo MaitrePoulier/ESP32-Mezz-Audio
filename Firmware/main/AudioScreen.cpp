@@ -1,7 +1,7 @@
-// Audio feed screen (details of the Bluetooth stream).
+// Audio feed screen: details of the current source (Bluetooth, web radio over WiFi or µSD), its title names it.
 //
 // Built in code (not SquareLine) and kept for the whole run. Second of the screens changed by a horizontal swipe
-// (GuiEngine: Player - Bluetooth - Game of Life - System).
+// (GuiEngine: Player - Source - Radio - Music - Game of Life - System).
 // Refresh: VU meters every 50 ms, texts (and the Bluetooth signal) every 200 ms and only when they change (lv_label_set_text redraws even with
 // the same text), and only while the screen is displayed: the UI stays light for the audio path.
 // Fonts: ui_font_Big / Medium / Small hold Latin-1 (accents); ui_font_Huge and ui_font_Number are ASCII only.
@@ -11,6 +11,8 @@
 #include "AudioOut.h"
 #include "BtAudio.h"
 #include "Dac.h"
+#include "SdPlayer.h"
+#include "WebRadio.h"
 #include "ui.h"
 #include "UiWidgets.h"
 
@@ -198,55 +200,218 @@ static void vu_update(vu_t *vu, float peak_db)
     set_text(vu->value, text);
 }
 
-static void update_signal(const BtAudio_status_t &bt)
+// What the screen shows of the current source (Bluetooth, web radio or µSD), filled from that source's status
+typedef struct {
+    const char *source;     // Header, ui_font_Huge (ASCII only)
+    char state[24];
+    uint32_t state_color;
+    char peer[120];         // Latin-1 (fonts)
+    bool signal_show;       // Bars shown (Bluetooth connected, WiFi up)
+    bool signal_dbm_valid;
+    int signal_dbm;
+    int signal_level;       // 0..4
+    bool has_title;
+    char title[128];        // UTF-8
+    char artist[96];
+    char album[96];
+    const char *no_title;   // Shown dim when there is no title
+    const char *hint;       // Second line when there is no title
+    uint32_t pos_ms;        // 0xFFFFFFFF: unknown
+    uint32_t len_ms;        // 0 or 0xFFFFFFFF: unknown
+    char codec[120];
+    uint8_t quality;        // BtAudio_quality_t
+    bool fixed_volume;      // Bluetooth source without absolute volume
+} feed_t;
+
+static void khz_text(uint32_t rate_hz, char *out, size_t size)
 {
+    // French decimal comma: 44,1 kHz, 48 kHz
+    if (rate_hz % 1000 == 0) snprintf(out, size, "%" PRIu32, rate_hz / 1000);
+    else snprintf(out, size, "%" PRIu32 ",%" PRIu32, rate_hz / 1000, (rate_hz % 1000) / 100);
+}
+
+static void feed_bluetooth(feed_t *f, const BtAudio_status_t &bt)
+{
+    f->source = "BLUETOOTH";
+    if (!bt.ready) {
+        strcpy(f->state, "ARRET");
+        f->state_color = COLOR_WARN;
+        strcpy(f->peer, "Bluetooth non démarré");
+    } else if (!bt.connected) {
+        strcpy(f->state, "ATTENTE");
+        f->state_color = COLOR_DIM;
+        snprintf(f->peer, sizeof(f->peer), "Visible sous le nom « %s »", bt.name);
+    } else {
+        strcpy(f->state, bt.playing ? "LECTURE" : "PAUSE");
+        f->state_color = bt.playing ? COLOR_PLAY : COLOR_PAUSE;
+        char name[64];
+        ui_latin1_only(name, sizeof(name), bt.peer_name);
+        snprintf(f->peer, sizeof(f->peer), "Connecté à %s", name[0] ? name : "...");
+    }
     // RSSI in dBm of the received packets. Bars: >= -60, -70, -80, else 1 (indicative steps; the chip's
     // sensitivity is about -90 dBm)
-    char text[24];
-    int level = 0;
-    if (bt.connected && bt.rssi_dbm_valid) {
-        snprintf(text, sizeof(text), "%d dBm", bt.rssi_dbm);
-        level = bt.rssi_dbm >= -60 ? 4 : bt.rssi_dbm >= -70 ? 3 : bt.rssi_dbm >= -80 ? 2 : 1;
+    f->signal_show = bt.connected;
+    f->signal_dbm_valid = bt.connected && bt.rssi_dbm_valid;
+    f->signal_dbm = bt.rssi_dbm;
+    f->signal_level = !f->signal_dbm_valid ? 0 : bt.rssi_dbm >= -60 ? 4 : bt.rssi_dbm >= -70 ? 3
+                                              : bt.rssi_dbm >= -80 ? 2 : 1;
+    f->has_title = bt.connected && bt.title[0] != 0;
+    strlcpy(f->title, bt.title, sizeof(f->title));
+    strlcpy(f->artist, bt.artist, sizeof(f->artist));
+    strlcpy(f->album, bt.album, sizeof(f->album));
+    f->no_title = bt.connected ? "Piste inconnue" : "Aucune source";
+    f->hint = bt.connected && !bt.avrcp ? "La source ne donne pas les informations (AVRCP)" : "";
+    f->pos_ms = bt.connected ? bt.track_pos_ms : 0xFFFFFFFF;
+    f->len_ms = bt.track_length_ms;
+    // Quality of the source: codec, bit rate (measured while playing, else the negotiated max), resolution
+    if (bt.codec_kbps != 0) {
+        char khz[16];
+        khz_text(bt.rate_hz, khz, sizeof(khz));
+        // AAC VBR: the rating comes from the peak, shown next to the current rate
+        char peak[24] = "";
+        if (bt.codec_vbr && bt.codec_peak_kbps != 0) {
+            snprintf(peak, sizeof(peak), " (pointe %" PRIu32 ")", bt.codec_peak_kbps);
+        }
+        snprintf(f->codec, sizeof(f->codec), "%s, %s%" PRIu32 " kb/s%s, 16 bits %s kHz", bt.codec_short,
+                 bt.codec_kbps_measured ? "" : "max ", bt.codec_kbps, peak, khz);
     } else {
-        text[0] = 0;
+        strlcpy(f->codec, bt.codec[0] ? bt.codec : "-", sizeof(f->codec));
     }
+    f->quality = bt.codec_quality;
+    f->fixed_volume = !bt.abs_volume;
+}
+
+static void feed_radio(feed_t *f)
+{
+    WebRadio_status_t st;
+    WebRadio_getStatus(&st);
+    f->source = "WIFI";
+    const bool playing = st.state == RADIO_PLAYING;
+    const bool active = st.state == RADIO_CONNECTING || st.state == RADIO_BUFFERING || playing;
+    strlcpy(f->state, WebRadio_stateName(st.state), sizeof(f->state));
+    f->state_color = playing ? COLOR_PLAY : (st.state == RADIO_RETRY || st.state == RADIO_NO_WIFI) ? COLOR_WARN
+                                            : active ? COLOR_PAUSE : COLOR_DIM;
+    char name[64], ssid[40];
+    ui_latin1_only(name, sizeof(name), st.station_name[0] ? st.station_name : "-");
+    ui_latin1_only(ssid, sizeof(ssid), st.wifi_ssid);
+    if (st.wifi) snprintf(f->peer, sizeof(f->peer), "Radio : %s  (%s)", name, ssid);
+    else snprintf(f->peer, sizeof(f->peer), "Radio : %s  (WiFi non connecté)", name);
+    // WiFi RSSI. Bars as on the player screen: >= -55, -65, -75, else 1
+    f->signal_show = st.wifi;
+    f->signal_dbm_valid = st.wifi;
+    f->signal_dbm = st.wifi_rssi;
+    f->signal_level = !st.wifi ? 0 : st.wifi_rssi >= -55 ? 4 : st.wifi_rssi >= -65 ? 3 : st.wifi_rssi >= -75 ? 2 : 1;
+    f->has_title = st.title[0] != 0;
+    strlcpy(f->title, st.title, sizeof(f->title));
+    strlcpy(f->artist, st.artist, sizeof(f->artist));
+    strlcpy(f->album, st.album, sizeof(f->album));
+    f->no_title = st.state == RADIO_IDLE ? "Aucun poste" : "Titre inconnu";
+    f->hint = st.error[0] && !playing ? st.error : st.state == RADIO_IDLE ? "Choisissez un poste sur l'écran Radio" : "";
+    // A radio has no track length: time since the stream started
+    f->pos_ms = playing ? st.play_s * 1000 : 0xFFFFFFFF;
+    f->len_ms = 0;
+    if (st.rate_hz != 0) {
+        char khz[16];
+        khz_text(st.rate_hz, khz, sizeof(khz));
+        const uint32_t kbps = st.kbps ? st.kbps : st.icy_kbps;
+        snprintf(f->codec, sizeof(f->codec), "%s, %" PRIu32 " kb/s, %u bits %s kHz%s", st.codec, kbps, st.bits, khz,
+                 st.channels == 1 ? ", mono" : "");
+    } else {
+        strlcpy(f->codec, st.codec[0] ? st.codec : "-", sizeof(f->codec));
+    }
+    f->quality = st.quality;
+    f->fixed_volume = false;
+}
+
+static void feed_sd(feed_t *f)
+{
+    SdPlayer_status_t st;
+    SdPlayer_getStatus(&st);
+    f->source = "uSD";   // ui_font_Huge has no µ
+    const bool playing = st.state == SD_PLAYING;
+    const bool track = playing || st.state == SD_PAUSED;
+    strlcpy(f->state, SdPlayer_stateName(st.state), sizeof(f->state));
+    f->state_color = playing ? COLOR_PLAY : st.state == SD_PAUSED ? COLOR_PAUSE : st.state == SD_ERROR ? COLOR_WARN
+                                                                                                     : COLOR_DIM;
+    if (track) {
+        const char *folder = strrchr(st.dir, '/');
+        folder = folder ? folder + 1 : st.dir;
+        char name[64];
+        ui_latin1_only(name, sizeof(name), folder[0] ? folder : "Carte");
+        snprintf(f->peer, sizeof(f->peer), "Carte µSD : %s, piste %d / %d", name, st.index + 1, st.count);
+    } else {
+        strcpy(f->peer, "Carte µSD");
+    }
+    f->signal_show = false;
+    f->signal_dbm_valid = false;
+    f->signal_level = 0;
+    f->has_title = track && st.title[0] != 0;
+    strlcpy(f->title, st.title, sizeof(f->title));
+    strlcpy(f->artist, st.artist, sizeof(f->artist));
+    strlcpy(f->album, st.album, sizeof(f->album));
+    f->no_title = st.state == SD_SWITCHING ? "..." : "Lecteur µSD";
+    f->hint = st.state == SD_ERROR ? st.error : st.state == SD_SWITCHING ? "" : "Choisissez un fichier sur l'écran Musique";
+    f->pos_ms = track ? st.pos_ms : 0xFFFFFFFF;
+    f->len_ms = st.dur_ms;
+    const bool mp3 = strcmp(st.codec, "MP3") == 0;
+    if (track && st.rate_hz != 0) {
+        char khz[16];
+        khz_text(st.rate_hz, khz, sizeof(khz));
+        // MP3: decoded in float, sent in 32 bits; its "bits" are those of a 16-bit source
+        snprintf(f->codec, sizeof(f->codec), "%s, %" PRIu32 " kb/s, %u bits %s kHz%s", st.codec, st.kbps, st.bits,
+                 khz, st.channels == 1 ? ", mono" : "");
+        f->quality = !mp3 ? BT_QUALITY_VERY_HIGH : st.kbps >= 320 ? BT_QUALITY_VERY_HIGH
+                     : st.kbps >= 192 ? BT_QUALITY_HIGH : st.kbps >= 128 ? BT_QUALITY_MEDIUM : BT_QUALITY_LOW;
+    } else {
+        strcpy(f->codec, "-");
+        f->quality = BT_QUALITY_UNKNOWN;
+    }
+    f->fixed_volume = false;
+}
+
+static void update_signal(const feed_t &f)
+{
+    char text[24];
+    if (f.signal_dbm_valid) snprintf(text, sizeof(text), "%d dBm", f.signal_dbm);
+    else text[0] = 0;
     set_text(s_signal, text);
+    const int level = f.signal_level;
     set_color(s_signal, level <= 1 ? COLOR_PAUSE : COLOR_DIM);
-    const bool show = bt.connected;
     for (int i = 0; i < 4; i++) {
         const lv_color_t c = lv_color_hex(i < level ? (level <= 1 ? COLOR_PAUSE : COLOR_PLAY) : 0x262C34);
         if (!lv_color_eq(lv_obj_get_style_bg_color(s_signal_bars[i], LV_PART_MAIN), c)) {
             lv_obj_set_style_bg_color(s_signal_bars[i], c, LV_PART_MAIN);
         }
-        if (lv_obj_is_hidden(s_signal_bars[i]) == show) lv_obj_set_hidden(s_signal_bars[i], !show);
+        if (lv_obj_is_hidden(s_signal_bars[i]) == f.signal_show) lv_obj_set_hidden(s_signal_bars[i], !f.signal_show);
     }
 }
 
-static void update_track(const BtAudio_status_t &bt, const AudioOut_stats_t &out)
+static void update_track(const feed_t &f, const AudioOut_stats_t &out)
 {
     char text[200];
     char a[96], b[96];
     if (out.tone) {
         set_text(s_title, "Sinus de test");
         set_color(s_title, COLOR_TEXT);
-        set_text(s_artist, "Console : audio stop pour revenir au Bluetooth");
-    } else if (bt.connected && bt.title[0] != 0) {
-        ui_latin1_only(text, sizeof(text), bt.title);
+        set_text(s_artist, "Console : audio stop pour revenir à la source");
+    } else if (f.has_title) {
+        ui_latin1_only(text, sizeof(text), f.title);
         set_text(s_title, text);
         set_color(s_title, COLOR_TEXT);
-        ui_latin1_only(a, sizeof(a), bt.artist);
-        ui_latin1_only(b, sizeof(b), bt.album);
+        ui_latin1_only(a, sizeof(a), f.artist);
+        ui_latin1_only(b, sizeof(b), f.album);
         snprintf(text, sizeof(text), "%s%s%s", a, (a[0] && b[0]) ? "  \xC2\xB7  " : "", b);
         set_text(s_artist, text);
     } else {
-        set_text(s_title, bt.connected ? "Piste inconnue" : "Aucune source");
+        set_text(s_title, f.no_title);
         set_color(s_title, COLOR_DIM);
-        set_text(s_artist, bt.connected && !bt.avrcp ? "La source ne donne pas les informations (AVRCP)" : "");
+        ui_latin1_only(text, sizeof(text), f.hint);
+        set_text(s_artist, text);
     }
 
     // Position
-    const uint32_t len = bt.track_length_ms, pos = bt.track_pos_ms;
-    const bool known = !out.tone && bt.connected && pos != 0xFFFFFFFF;
+    const uint32_t len = f.len_ms, pos = f.pos_ms;
+    const bool known = !out.tone && pos != 0xFFFFFFFF;
     const bool has_len = known && len != 0 && len != 0xFFFFFFFF;
     if (known) {
         char p[16], l[16];
@@ -269,7 +434,7 @@ static void update_track(const BtAudio_status_t &bt, const AudioOut_stats_t &out
     if (out.tone) {
         strcpy(text, "-12 dBFS");
     } else if (out.volume >= 127) {
-        snprintf(text, sizeof(text), "Vol. 100 %%  \xC2\xB7  0 dB%s", bt.abs_volume ? "" : " (fixe)");
+        snprintf(text, sizeof(text), "Vol. 100 %%  \xC2\xB7  0 dB%s", f.fixed_volume ? " (fixe)" : "");
     } else if (out.volume == 0) {
         strcpy(text, "Vol. 0 %  \xC2\xB7  muet");
     } else {
@@ -282,10 +447,20 @@ static void update_track(const BtAudio_status_t &bt, const AudioOut_stats_t &out
 static void update_texts(void)
 {
     char text[160];
-    BtAudio_status_t bt;
-    BtAudio_getStatus(&bt);
     AudioOut_stats_t out;
     AudioOut_getStats(&out);
+    static feed_t f;   // About 700 bytes: not on the LVGL task's stack
+    memset(&f, 0, sizeof(f));
+    const uint8_t source = WebRadio_source();
+    if (source == AUDIO_SOURCE_RADIO) {
+        feed_radio(&f);
+    } else if (source == AUDIO_SOURCE_SD) {
+        feed_sd(&f);
+    } else {
+        BtAudio_status_t bt;
+        BtAudio_getStatus(&bt);
+        feed_bluetooth(&f, bt);
+    }
 
     const time_t now = time(NULL);
     struct tm local;
@@ -300,27 +475,13 @@ static void update_texts(void)
         set_color(s_state, COLOR_PLAY);
         set_text(s_peer, "Console : audio tone");
     } else {
-        set_text(s_source, "BLUETOOTH");
-        if (!bt.ready) {
-            set_text(s_state, "ARRET");
-            set_color(s_state, COLOR_WARN);
-            set_text(s_peer, "Bluetooth non démarré");
-        } else if (!bt.connected) {
-            set_text(s_state, "ATTENTE");
-            set_color(s_state, COLOR_DIM);
-            snprintf(text, sizeof(text), "Visible sous le nom « %s »", bt.name);
-            set_text(s_peer, text);
-        } else {
-            set_text(s_state, bt.playing ? "LECTURE" : "PAUSE");
-            set_color(s_state, bt.playing ? COLOR_PLAY : COLOR_PAUSE);
-            char name[64];
-            ui_latin1_only(name, sizeof(name), bt.peer_name);
-            snprintf(text, sizeof(text), "Connecté à %s", name[0] ? name : "...");
-            set_text(s_peer, text);
-        }
+        set_text(s_source, f.source);
+        set_text(s_state, f.state);
+        set_color(s_state, f.state_color);
+        set_text(s_peer, f.peer);
     }
-    update_signal(bt);
-    update_track(bt, out);
+    update_signal(f);
+    update_track(f, out);
 
     // Codec
     if (out.tone) {
@@ -328,30 +489,10 @@ static void update_texts(void)
         set_color(s_val_codec, COLOR_TEXT);
         ui_quality_set(s_quality, BT_QUALITY_UNKNOWN);
     } else {
-        // Quality of the source: codec, bit rate at the negotiated max, resolution, rating in colour
-        if (bt.codec_kbps != 0) {
-            // French decimal comma: 44,1 kHz, 48 kHz
-            char khz[16];
-            if (bt.rate_hz % 1000 == 0) {
-                snprintf(khz, sizeof(khz), "%" PRIu32, bt.rate_hz / 1000);
-            } else {
-                snprintf(khz, sizeof(khz), "%" PRIu32 ",%" PRIu32, bt.rate_hz / 1000, (bt.rate_hz % 1000) / 100);
-            }
-            // Measured bit rate while playing, else the negotiated maximum ("max")
-            // AAC VBR: the rating comes from the peak, shown next to the current rate
-            char peak[24] = "";
-            if (bt.codec_vbr && bt.codec_peak_kbps != 0) {
-                snprintf(peak, sizeof(peak), " (pointe %" PRIu32 ")", bt.codec_peak_kbps);
-            }
-            snprintf(text, sizeof(text), "%s, %s%" PRIu32 " kb/s%s, 16 bits %s kHz", bt.codec_short,
-                     bt.codec_kbps_measured ? "" : "max ", bt.codec_kbps, peak, khz);
-            set_text(s_val_codec, text);
-        } else {
-            set_text(s_val_codec, bt.codec[0] ? bt.codec : "-");
-        }
+        set_text(s_val_codec, f.codec);
         // Rating: the text in its colour and the dots (basse 1 .. très haute 4)
-        set_color(s_val_codec, bt.codec_quality != BT_QUALITY_UNKNOWN ? ui_quality_color(bt.codec_quality) : COLOR_TEXT);
-        ui_quality_set(s_quality, bt.codec_quality);
+        set_color(s_val_codec, f.quality != BT_QUALITY_UNKNOWN ? ui_quality_color(f.quality) : COLOR_TEXT);
+        ui_quality_set(s_quality, f.quality);
     }
 
     // Output and clock

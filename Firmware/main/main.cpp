@@ -15,6 +15,8 @@
 #include "GuiEngine.h"
 #include "AudioOut.h"
 #include "BtAudio.h"
+#include "WebRadio.h"
+#include "SdPlayer.h"
 
 
 extern "C" void app_main(void)
@@ -36,8 +38,8 @@ extern "C" void app_main(void)
     // End of the initialisation, on core 1 (ESP-IDF attaches the SDMMC and WiFi interrupts to the calling core):
     // 1. µSD card mounted;
     // 1b. audio output and Bluetooth (task on core 0);
-    // 2. WiFi + SNTP time: radio on only for the sync, driver released afterwards (WiFi/lwIP buffers in PSRAM,
-    //    CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP, to save internal SRAM);
+    // 2. WiFi prepared (NVS, network, SNTP), radio off: the time is synced at the next WiFi connection (WiFi/lwIP
+    //    buffers in PSRAM, CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP, to save internal SRAM);
     // 3. console banner and prompt.
     xTaskCreatePinnedToCore([](void *) {
         SdCard_mount();
@@ -51,6 +53,8 @@ extern "C" void app_main(void)
             vTaskDelete(NULL);
         }, "audio_init", 4096, self, 5, NULL, 0);
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        WebRadio_init();   // Radio mode on request only: the board starts in Bluetooth mode
+        SdPlayer_init();   // µSD player: idle until a file is chosen
         MyWifiInit();
         console_start();
         console_blTestAtBoot();   // Battery-current measurement armed by "bl test" (on battery only)

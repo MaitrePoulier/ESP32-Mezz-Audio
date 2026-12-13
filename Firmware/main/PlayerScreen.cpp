@@ -1,7 +1,7 @@
 // Player screen (home screen): what plays and how to drive it, with fewer details than the Bluetooth screen.
 //
 // Built in code and kept for the whole run; first of the screens changed by a horizontal swipe (GuiEngine:
-// Player - Bluetooth - Game of Life - System).
+// Player - Source - Radio - Music - Game of Life - System).
 // - Track: cover art (CoverArt, when the phone sends it; a note symbol otherwise), title, artist, album, position.
 // - Buttons: previous, play / pause, next (AVRCP passthrough to the phone), volume - / + (applied here and notified
 //   to the phone, whose slider follows).
@@ -16,6 +16,8 @@
 #include "BtAudio.h"
 #include "CoverArt.h"
 #include "UiWidgets.h"
+#include "WebRadio.h"
+#include "SdPlayer.h"
 #include "ui.h"
 
 #include <inttypes.h>
@@ -72,7 +74,22 @@ static int32_t s_bar_w;
 
 static void transport_cb(lv_event_t *e)
 {
-    BtAudio_command((BtAudio_cmd_t)(intptr_t)lv_event_get_user_data(e));
+    const BtAudio_cmd_t cmd = (BtAudio_cmd_t)(intptr_t)lv_event_get_user_data(e);
+    if (WebRadio_source() == AUDIO_SOURCE_SD) {
+        // µSD: previous / next track, play / pause
+        if (cmd == BT_CMD_PREVIOUS) SdPlayer_step(-1);
+        else if (cmd == BT_CMD_NEXT) SdPlayer_step(1);
+        else SdPlayer_toggle();
+        return;
+    }
+    if (!WebRadio_isRadioMode()) {
+        BtAudio_command(cmd);
+        return;
+    }
+    // Radio: previous / next station, play / stop
+    if (cmd == BT_CMD_PREVIOUS) WebRadio_step(-1);
+    else if (cmd == BT_CMD_NEXT) WebRadio_step(1);
+    else WebRadio_toggle();
 }
 
 static void volume_cb(lv_event_t *e)
@@ -80,7 +97,8 @@ static void volume_cb(lv_event_t *e)
     const int dir = (int)(intptr_t)lv_event_get_user_data(e);
     int v = AudioOut_getVolume() + dir * VOLUME_STEP;
     v = v < 0 ? 0 : v > 127 ? 127 : v;
-    BtAudio_setVolume((uint8_t)v);
+    if (WebRadio_source() != AUDIO_SOURCE_BLUETOOTH) AudioOut_setVolume((uint8_t)v);   // Bluetooth off: nobody to notify
+    else BtAudio_setVolume((uint8_t)v);
 }
 
 // ============================================================================
@@ -415,6 +433,194 @@ static void update_source(const BtAudio_status_t &bt, const AudioOut_stats_t &ou
     }
 }
 
+
+// Radio mode: same layout, filled from WebRadio
+static void update_radio(const WebRadio_status_t &st, const AudioOut_stats_t &out)
+{
+    char text[200];
+    const time_t now = time(NULL);
+    struct tm local;
+    localtime_r(&now, &local);
+    strftime(text, sizeof(text), "%H:%M", &local);
+    ui_set_text(s_time, text);
+
+    const bool playing = st.state == RADIO_PLAYING;
+    const bool active = st.state == RADIO_CONNECTING || st.state == RADIO_BUFFERING || playing ||
+                        st.state == RADIO_RETRY;
+    ui_set_text(s_state, WebRadio_stateName(st.state));
+    ui_set_color(s_state, playing ? UI_COLOR_PLAY : (st.state == RADIO_RETRY || st.state == RADIO_NO_WIFI)
+                                                        ? UI_COLOR_WARN
+                                                        : active ? UI_COLOR_PAUSE : UI_COLOR_DIM);
+    char name[64];
+    ui_latin1_only(name, sizeof(name), st.station_name);
+    snprintf(text, sizeof(text), "Radio : %s", name);
+    ui_set_text(s_peer, text);
+    int level = 0;
+    if (st.wifi) level = st.wifi_rssi >= -55 ? 4 : st.wifi_rssi >= -65 ? 3 : st.wifi_rssi >= -75 ? 2 : 1;
+    for (int i = 0; i < 4; i++) {
+        const lv_color_t c = lv_color_hex(i < level ? (level <= 1 ? UI_COLOR_PAUSE : UI_COLOR_PLAY) : UI_COLOR_TRACK);
+        if (!lv_color_eq(lv_obj_get_style_bg_color(s_signal_bars[i], LV_PART_MAIN), c)) {
+            lv_obj_set_style_bg_color(s_signal_bars[i], c, LV_PART_MAIN);
+        }
+        if (lv_obj_is_hidden(s_signal_bars[i]) == st.wifi) lv_obj_set_hidden(s_signal_bars[i], !st.wifi);
+    }
+
+    // Track: ICY / Vorbis comment title; error while it does not play
+    if (st.error[0] && !playing) {
+        ui_latin1_only(text, sizeof(text), st.error);
+        ui_set_text(s_title, text);
+        ui_set_color(s_title, UI_COLOR_WARN);
+        ui_set_text(s_artist, "");
+        ui_set_text(s_album, "");
+    } else if (st.title[0] || st.artist[0]) {
+        ui_latin1_only(text, sizeof(text), st.title);
+        ui_set_text(s_title, text);
+        ui_set_color(s_title, UI_COLOR_TEXT);
+        ui_latin1_only(text, sizeof(text), st.artist);
+        ui_set_text(s_artist, text);
+        ui_latin1_only(text, sizeof(text), st.album[0] ? st.album : st.station_name);
+        ui_set_text(s_album, text);
+    } else {
+        ui_set_text(s_title, name);
+        ui_set_color(s_title, active ? UI_COLOR_TEXT : UI_COLOR_DIM);
+        ui_latin1_only(text, sizeof(text), st.icy_name);
+        ui_set_text(s_artist, text);
+        ui_set_text(s_album, active ? "" : "Arrêtée");
+    }
+    // Position: time since the stream started; the bar shows the buffer (12 s full)
+    text[0] = 0;
+    if (playing) snprintf(text, sizeof(text), "%" PRIu32 ":%02" PRIu32, st.play_s / 60, st.play_s % 60);
+    ui_set_text(s_track_time, text);
+    const int32_t permille = active ? (int32_t)(st.buffer_ms > 12000 ? 1000 : st.buffer_ms / 12) : 0;
+    if (lv_bar_get_value(s_track_bar) != permille) lv_bar_set_value(s_track_bar, permille, LV_ANIM_OFF);
+
+    lv_obj_t *const btns[] = {s_btn_prev, s_btn_play, s_btn_next};
+    for (lv_obj_t *b : btns) {
+        if (lv_obj_has_state(b, LV_STATE_DISABLED)) lv_obj_remove_state(b, LV_STATE_DISABLED);
+    }
+    ui_set_text(s_play_icon, active ? LV_SYMBOL_STOP : LV_SYMBOL_PLAY);
+
+    if (out.volume >= 127) strcpy(text, "100 %");
+    else snprintf(text, sizeof(text), "%d %%", (out.volume * 100 + 63) / 127);
+    ui_set_text(s_volume, text);
+    if (st.codec[0] && st.rate_hz) {
+        char khz[16];
+        if (st.rate_hz % 1000 == 0) snprintf(khz, sizeof(khz), "%" PRIu32, st.rate_hz / 1000);
+        else snprintf(khz, sizeof(khz), "%" PRIu32 ",%" PRIu32, st.rate_hz / 1000, (st.rate_hz % 1000) / 100);
+        snprintf(text, sizeof(text), "%s  %s kHz", st.codec, khz);
+        ui_set_text(s_source, text);
+        if (st.kbps) snprintf(text, sizeof(text), "%" PRIu32 " kb/s", st.kbps);
+        else text[0] = 0;
+        ui_set_text(s_source2, text);
+        ui_quality_set(s_quality, st.quality);
+    } else {
+        ui_set_text(s_source, "");
+        ui_set_text(s_source2, "");
+        ui_quality_set(s_quality, BT_QUALITY_UNKNOWN);
+    }
+}
+
+// µSD mode: same layout, filled from SdPlayer
+static void update_sd(const SdPlayer_status_t &st, const AudioOut_stats_t &out)
+{
+    char text[240];
+    const time_t now = time(NULL);
+    struct tm local;
+    localtime_r(&now, &local);
+    strftime(text, sizeof(text), "%H:%M", &local);
+    ui_set_text(s_time, text);
+
+    const bool playing = st.state == SD_PLAYING;
+    const bool track = st.file[0] && (playing || st.state == SD_PAUSED);
+    ui_set_text(s_state, SdPlayer_stateName(st.state));
+    ui_set_color(s_state, playing ? UI_COLOR_PLAY : st.state == SD_ERROR ? UI_COLOR_WARN
+                          : st.state == SD_PAUSED || st.state == SD_SWITCHING ? UI_COLOR_PAUSE : UI_COLOR_DIM);
+    char folder[160];
+    const size_t root = strlen(SD_PLAYER_ROOT);
+    ui_latin1_only(folder, sizeof(folder), strlen(st.dir) > root ? st.dir + root + 1 : "carte");
+    snprintf(text, sizeof(text), "µSD : %s", folder);
+    ui_set_text(s_peer, text);
+    for (int i = 0; i < 4; i++) {
+        if (!lv_obj_is_hidden(s_signal_bars[i])) lv_obj_set_hidden(s_signal_bars[i], true);
+    }
+
+    if (st.state == SD_ERROR || (st.error[0] && !track)) {
+        ui_latin1_only(text, sizeof(text), st.error);
+        ui_set_text(s_title, text);
+        ui_set_color(s_title, UI_COLOR_WARN);
+        ui_set_text(s_artist, "");
+        ui_set_text(s_album, "");
+    } else if (track) {
+        ui_latin1_only(text, sizeof(text), st.title);
+        ui_set_text(s_title, text);
+        ui_set_color(s_title, UI_COLOR_TEXT);
+        ui_latin1_only(text, sizeof(text), st.artist);
+        ui_set_text(s_artist, text);
+        ui_latin1_only(text, sizeof(text), st.album[0] ? st.album : folder);
+        ui_set_text(s_album, text);
+    } else {
+        ui_set_text(s_title, st.state == SD_SWITCHING ? "..." : "Lecteur µSD");
+        ui_set_color(s_title, UI_COLOR_DIM);
+        ui_set_text(s_artist, st.state == SD_SWITCHING ? "" : "Choisissez un fichier sur l'écran Musique");
+        ui_set_text(s_album, "");
+    }
+    text[0] = 0;
+    if (track) {
+        snprintf(text, sizeof(text), "%" PRIu32 ":%02" PRIu32 " / %" PRIu32 ":%02" PRIu32, st.pos_ms / 60000,
+                 st.pos_ms / 1000 % 60, st.dur_ms / 60000, st.dur_ms / 1000 % 60);
+    }
+    ui_set_text(s_track_time, text);
+    const int32_t permille = track && st.dur_ms ? (int32_t)((uint64_t)st.pos_ms * 1000 / st.dur_ms) : 0;
+    if (lv_bar_get_value(s_track_bar) != permille) lv_bar_set_value(s_track_bar, permille, LV_ANIM_OFF);
+
+    lv_obj_t *const btns[] = {s_btn_prev, s_btn_play, s_btn_next};
+    for (lv_obj_t *b : btns) {
+        if (lv_obj_has_state(b, LV_STATE_DISABLED)) lv_obj_remove_state(b, LV_STATE_DISABLED);
+    }
+    ui_set_text(s_play_icon, playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+
+    if (out.volume >= 127) strcpy(text, "100 %");
+    else snprintf(text, sizeof(text), "%d %%", (out.volume * 100 + 63) / 127);
+    ui_set_text(s_volume, text);
+    if (track && st.rate_hz) {
+        char khz[16];
+        if (st.rate_hz % 1000 == 0) snprintf(khz, sizeof(khz), "%" PRIu32, st.rate_hz / 1000);
+        else snprintf(khz, sizeof(khz), "%" PRIu32 ",%" PRIu32, st.rate_hz / 1000, (st.rate_hz % 1000) / 100);
+        const bool mp3 = strcmp(st.codec, "MP3") == 0;
+        if (mp3) snprintf(text, sizeof(text), "MP3  %s kHz", khz);
+        else snprintf(text, sizeof(text), "%s %u bits  %s kHz", st.codec, st.bits, khz);
+        ui_set_text(s_source, text);
+        snprintf(text, sizeof(text), "%" PRIu32 " kb/s", st.kbps);
+        ui_set_text(s_source2, text);
+        ui_quality_set(s_quality, !mp3 ? BT_QUALITY_VERY_HIGH : st.kbps >= 320 ? BT_QUALITY_VERY_HIGH
+                                  : st.kbps >= 192 ? BT_QUALITY_HIGH : st.kbps >= 128 ? BT_QUALITY_MEDIUM
+                                                                      : BT_QUALITY_LOW);
+    } else {
+        ui_set_text(s_source, "");
+        ui_set_text(s_source2, "");
+        ui_quality_set(s_quality, BT_QUALITY_UNKNOWN);
+    }
+}
+
+// µSD: touching the position bar seeks there
+static void track_bar_cb(lv_event_t *e)
+{
+    if (WebRadio_source() != AUDIO_SOURCE_SD) return;
+    SdPlayer_status_t st;
+    SdPlayer_getStatus(&st);
+    if (st.dur_ms == 0 || (st.state != SD_PLAYING && st.state != SD_PAUSED)) return;
+    lv_indev_t *indev = lv_indev_active();
+    if (indev == NULL) return;
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    lv_area_t a;
+    lv_obj_get_coords(static_cast<lv_obj_t *>(lv_event_get_target(e)), &a);
+    const int32_t w = lv_area_get_width(&a);
+    int32_t x = p.x - a.x1;
+    x = x < 0 ? 0 : x > w ? w : x;
+    SdPlayer_seek((uint32_t)((uint64_t)st.dur_ms * x / (w > 0 ? w : 1)));
+}
+
 static void update_cover(void)
 {
     const uint16_t *pix = nullptr;
@@ -445,6 +651,24 @@ static void timer_cb(lv_timer_t *)
     AudioOut_getStats(&out);
     if (s_re != NULL && s_pix != NULL) spectrum_update(out);
     if (s_tick++ % TEXT_EVERY != 0) return;
+    if (WebRadio_source() == AUDIO_SOURCE_SD || SdPlayer_isActive()) {
+        // µSD: cover from the FLAC file or the folder (CoverArt)
+        SdPlayer_status_t st;
+        SdPlayer_getStatus(&st);
+        update_cover();
+        update_sd(st, out);
+        return;
+    }
+    if (WebRadio_isRadioMode()) {
+        // No cover art on the radio: the note symbol; the Bluetooth cover comes back with the next CoverArt change
+        if (!lv_obj_is_hidden(s_cover)) lv_obj_set_hidden(s_cover, true);
+        if (lv_obj_is_hidden(s_cover_none)) lv_obj_set_hidden(s_cover_none, false);
+        s_cover_gen = UINT32_MAX;
+        WebRadio_status_t st;
+        WebRadio_getStatus(&st);
+        update_radio(st, out);
+        return;
+    }
     BtAudio_status_t bt;
     BtAudio_getStatus(&bt);
     update_cover();
@@ -524,7 +748,10 @@ static void create(void)
     lv_bar_set_range(s_track_bar, 0, 1000);
     lv_obj_set_style_bg_color(s_track_bar, lv_color_hex(UI_COLOR_TRACK), LV_PART_MAIN);
     lv_obj_set_style_bg_color(s_track_bar, lv_color_hex(UI_COLOR_ACCENT), LV_PART_INDICATOR);
-    lv_obj_set_clickable(s_track_bar, false);
+    // Clickable for the µSD seek only (track_bar_cb ignores the other sources); larger touch area than the 8 px bar
+    lv_obj_set_ext_click_area(s_track_bar, 18);
+    lv_obj_set_gesture_bubble(s_track_bar, true);
+    lv_obj_add_event_cb(s_track_bar, track_bar_cb, LV_EVENT_CLICKED, NULL);
     s_track_time = ui_label(track, &ui_font_Medium, UI_COLOR_TEXT, "");
     lv_obj_set_width(s_track_time, 140);
     lv_obj_set_pos(s_track_time, 604, 116 - medium_h / 2);
