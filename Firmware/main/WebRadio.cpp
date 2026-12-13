@@ -56,9 +56,10 @@
 static const char *TAG = "Radio";
 
 // ============================================================================
-// Stations (checked from the PC with ffprobe, 2026-12-13). Plain HTTP on purpose: public streams, and TLS cost about
-// 70 % of core 0 on the 1.4 Mb/s FLAC stream (radio_net 97.5 % over HTTPS, 29 % over HTTP with the FLAC decoding,
-// measured 2026-12-13): the buffer ran dry. HTTPS still works for URLs given in the console.
+// Stations (checked from the PC with ffprobe, 2026-12-13). Plain HTTP: public streams. HTTPS works (console URLs):
+// with mbedTLS allocating in PSRAM (CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC) the 1.4 Mb/s FLAC stream costs radio_net 14 %
+// of core 0 over HTTPS, 11.6 % over HTTP. With mbedTLS in internal SRAM it was 31 %: not the TLS itself (2-3 %) but
+// the FLAC decoder, whose 16 KB buffer then fell into PSRAM (decoding 3 x slower).
 // ============================================================================
 
 static const WebRadio_station_t STATIONS[] = {
@@ -110,6 +111,8 @@ static constexpr size_t URL_MAX = 256;
 static constexpr uint32_t PREBUFFER_MS = 3000;       // AudioOut radio profile (RADIO_PREBUFFER_MS)
 static constexpr int NET_CHUNK = 8192;               // HTTP read size
 static constexpr int64_t STALL_US = 15 * 1000000LL;  // No data for that long: reconnect
+static uint64_t s_read_cpu_us = 0;                  // CPU time spent in esp_http_client_read since s_read_cpu_t0
+static int64_t s_read_cpu_t0 = 0;
 static constexpr uint32_t RETRY_MAX_S = 30;
 static const char *NVS_NS = "radio";
 
@@ -858,8 +861,20 @@ static void stream_once(Stream &s, const char *url)
     int64_t last_data = esp_timer_get_time();
     s.started = false;
     while (ok && !cancelled(s.gen)) {
+        // CPU time of this task inside the HTTP(S) read (TLS decryption included), for 'radio status'
+        TaskStatus_t ts;
+        vTaskGetInfo(NULL, &ts, pdFALSE, eRunning);
+        const configRUN_TIME_COUNTER_TYPE cpu0 = ts.ulRunTimeCounter;
         const int n = esp_http_client_read(c, (char *)net, NET_CHUNK);
+        vTaskGetInfo(NULL, &ts, pdFALSE, eRunning);
+        s_read_cpu_us += (uint64_t)(ts.ulRunTimeCounter - cpu0);
         const int64_t now = esp_timer_get_time();
+        if (now - s_read_cpu_t0 >= 5000000) {
+            const uint32_t pct10 = (uint32_t)(s_read_cpu_us * 1000 / (uint64_t)(now - s_read_cpu_t0));
+            LOCKED(s_st.read_cpu_pct10 = pct10);
+            s_read_cpu_us = 0;
+            s_read_cpu_t0 = now;
+        }
         if (n < 0 && n != -ESP_ERR_HTTP_EAGAIN) {
             set_error("Flux interrompu (%d)", n);
             break;
@@ -1319,6 +1334,8 @@ void WebRadio_printStatus(void)
     printf("Débit      : %" PRIu32 " kb/s mesuré, %" PRIu32 " annoncé, qualité %s\n", st.kbps, st.icy_kbps,
            BtAudio_qualityName(st.quality));
     printf("Décodage   : charge %u %%, %" PRIu32 " erreur(s)\n", st.dec_load_pct, st.dec_errors);
+    printf("Lecture    : %" PRIu32 ",%" PRIu32 " %% d'un cœur dans la lecture HTTP(S) (TLS compris)\n", st.read_cpu_pct10 / 10,
+           st.read_cpu_pct10 % 10);
     printf("Tampon     : %" PRIu32 " ms, %" PRIu32 " reconnexion(s), lecture depuis %" PRIu32 " s\n", st.buffer_ms,
            st.reconnects, st.play_s);
     if (st.wifi) printf("WiFi       : « %s », %d dBm\n", st.wifi_ssid, st.wifi_rssi);

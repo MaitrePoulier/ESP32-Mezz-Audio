@@ -38,6 +38,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "nvs.h"
+#include "psa/crypto.h"
 
 // ============================================================================
 // COMMON DISPLAY: banner, sections and aligned "label  value" rows
@@ -793,6 +794,80 @@ static const command_t cover_cmd = {"cover", "Cover art of the playing track.", 
                                     nullptr};
 
 // ============================================================================
+// tls: cost of the record decryption of HTTPS (AES-GCM through PSA, as mbedTLS's TLS 1.2 uses it)
+// ============================================================================
+
+// Decrypts `len` bytes `n` times in place at `buf` (ciphertext + 16-byte tag), prints wall time and the CPU time of
+// this task (FreeRTOS run-time counter: the AES DMA wait blocks on an interrupt and is not CPU time)
+static void tls_bench_one(const char *what, psa_key_id_t key, uint8_t *buf, size_t len, int n) {
+    static const uint8_t nonce[12] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    static const uint8_t aad[13] = {0};
+    uint8_t *plain = (uint8_t *)heap_caps_malloc(len, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (plain == nullptr) { printf("%s : mémoire insuffisante\n", what); return; }
+    memset(plain, 0x5A, len);
+    size_t olen = 0;
+    if (psa_aead_encrypt(key, PSA_ALG_GCM, nonce, sizeof(nonce), aad, sizeof(aad), plain, len, buf, len + 16, &olen)
+        != PSA_SUCCESS) {
+        printf("%s : chiffrement refusé\n", what);
+        free(plain);
+        return;
+    }
+    TaskStatus_t ts;
+    vTaskGetInfo(NULL, &ts, pdFALSE, eRunning);
+    const configRUN_TIME_COUNTER_TYPE cpu0 = ts.ulRunTimeCounter;
+    const int64_t t0 = esp_timer_get_time();
+    int bad = 0;
+    for (int i = 0; i < n; i++) {
+        // Decrypt into `plain` (TLS decrypts in place; the output side is checked the same way by the port)
+        if (psa_aead_decrypt(key, PSA_ALG_GCM, nonce, sizeof(nonce), aad, sizeof(aad), buf, len + 16, plain, len,
+                             &olen) != PSA_SUCCESS) bad++;
+    }
+    const int64_t wall = esp_timer_get_time() - t0;
+    vTaskGetInfo(NULL, &ts, pdFALSE, eRunning);
+    const uint64_t cpu = (uint64_t)(ts.ulRunTimeCounter - cpu0);   // Microseconds (esp_timer based)
+    const double mb = (double)len * n / 1e6;
+    printf("%-30s %6u o : %7.1f µs/enreg., %6.2f Mo/s, CPU %5.1f %% du temps%s\n", what, (unsigned)len,
+           (double)wall / n, mb / (wall / 1e6), wall ? 100.0 * (double)cpu / (double)wall : 0.0,
+           bad ? " (ERREURS)" : "");
+    free(plain);
+}
+
+static int tls_bench(int, char **) {
+    if (psa_crypto_init() != PSA_SUCCESS) { printf("psa_crypto_init a échoué\n"); return 1; }
+    for (const int bits : {128, 256}) {
+        psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
+        psa_set_key_type(&attr, PSA_KEY_TYPE_AES);
+        psa_set_key_bits(&attr, bits);
+        psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_ENCRYPT | PSA_KEY_USAGE_DECRYPT);
+        psa_set_key_algorithm(&attr, PSA_ALG_GCM);
+        uint8_t raw[32];
+        for (int i = 0; i < 32; i++) raw[i] = (uint8_t)(i * 7 + 1);
+        psa_key_id_t key = 0;
+        if (psa_import_key(&attr, raw, bits / 8, &key) != PSA_SUCCESS) { printf("Clé refusée\n"); return 1; }
+        printf("── AES-%d-GCM ─────────────────────────────\n", bits);
+        const size_t size = 16384 + 64;
+        uint8_t *in = (uint8_t *)heap_caps_aligned_alloc(64, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+        uint8_t *ext = (uint8_t *)heap_caps_aligned_alloc(64, size, MALLOC_CAP_SPIRAM);
+        for (const size_t len : {(size_t)1024, (size_t)2048, (size_t)4080, (size_t)4096, (size_t)4112, (size_t)8192,
+                                 (size_t)16384 - 16}) {
+            const int n = len > 4096 ? 40 : 200;
+            if (in) tls_bench_one("interne, aligné", key, in, len, n);
+            if (in) tls_bench_one("interne, décalé de 5 (TLS)", key, in + 5, len, n);
+            if (ext && (len == 1024 || len > 16000)) tls_bench_one("PSRAM, aligné", key, ext, len, n);
+        }
+        free(in);
+        free(ext);
+        psa_destroy_key(key);
+    }
+    return 0;
+}
+
+static const subcmd_t tls_subs[] = {
+    {"bench", "", 0, 0, &tls_bench, "Time AES-GCM record decryption (internal / PSRAM, aligned / not)."},
+};
+static const command_t tls_cmd = {"tls", "HTTPS cost measurements.", tls_subs, COUNT_OF(tls_subs), 0, nullptr};
+
+// ============================================================================
 // audio
 // ============================================================================
 
@@ -1181,6 +1256,7 @@ void register_custom_commands(void) {
     register_command(&radio_cmd);
     register_command(&music_cmd);
     register_command(&cpu_cmd);
+    register_command(&tls_cmd);
 }
 
 static esp_console_repl_t *s_repl = NULL;

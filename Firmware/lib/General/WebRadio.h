@@ -80,6 +80,7 @@ typedef struct {
     uint32_t reconnects;    // Stream restarted after an error since the station was chosen
     uint32_t dec_errors;
     uint8_t dec_load_pct;   // Decoding time / audio time, last ~2 s
+    uint32_t read_cpu_pct10; // CPU of radio_net inside the HTTP(S) read (TLS included), per mille of a core, 5 s
     char error[64];         // Last error (French)
     bool wifi;              // WiFi connected
     char wifi_ssid[33];
