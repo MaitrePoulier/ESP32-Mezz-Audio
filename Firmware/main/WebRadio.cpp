@@ -75,6 +75,19 @@ static const WebRadio_station_t STATIONS[] = {
     {"SomaFM Drone Zone", "Ambient", "MP3 256", 256, "http://ice1.somafm.com/dronezone-256-mp3"},
     {"Radio Swiss Classic", "Classique, Suisse", "MP3 128", 128, "http://stream.srg-ssr.ch/m/rsc_de/mp3_128"},
     {"Radio Swiss Jazz", "Jazz, Suisse", "HE-AAC 96", 96, "http://stream.srg-ssr.ch/m/rsj/aacp_96"},
+    // Added 2026-12-13 (user: metal, techno / trance, Quebec), found on radio-browser.info, headers checked with
+    // curl from the PC; appended so that the station index saved in NVS keeps its meaning
+    {"SomaFM Metal Detector", "Métal", "MP3 128", 128, "http://ice2.somafm.com/metal-128-mp3"},
+    {"Radio Bob Metal", "Métal, Allemagne", "MP3 192", 192, "http://streams.radiobob.de/bob-metal/mp3-192/streams.radiobob.de/"},
+    {"Radio Bob Power Metal", "Power metal, Allemagne", "MP3 192", 192, "http://streams.radiobob.de/powermetal/mp3-192/streams.radiobob.de/"},
+    {"TranceBase.FM", "Trance, techno", "AAC 256", 256, "http://listen.trancebase.fm/tunein-aac-hd-pls"},
+    {"1.FM Amsterdam Trance", "Trance", "MP3 256", 256, "http://strm112.1.fm/atr_mobile_mp3"},
+    {"Sunshine Live Techno", "Techno, Allemagne", "MP3 192", 192, "http://stream.sunshine-live.de/techno/mp3-192/stream.sunshine-live.de/"},
+    {"SomaFM The Trip", "Progressive, psytrance", "MP3 128", 128, "http://ice2.somafm.com/thetrip-128-mp3"},
+    {"ICI Musique", "Musique, Montréal", "MP3 128", 128, "http://playerservices.streamtheworld.com/api/livestream-redirect/CBFXFM_SRC.mp3"},
+    {"ICI Première", "Parlé, Montréal", "MP3 128", 128, "http://playerservices.streamtheworld.com/api/livestream-redirect/CBFFM_SRC.mp3"},
+    {"CKOI 96,9", "Pop, Montréal", "MP3 96", 96, "http://playerservices.streamtheworld.com/api/livestream-redirect/CKOIFM.mp3"},
+    {"CHYZ 94,3", "Universitaire, Québec", "MP3 128", 128, "http://ecoutez.chyz.ca:8000/mp3"},
 };
 static constexpr int STATION_COUNT = sizeof(STATIONS) / sizeof(STATIONS[0]);
 
