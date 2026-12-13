@@ -7,7 +7,9 @@
 //   allocated once in PSRAM (aligned for the decoder's DMA). An image larger than that buffer is dropped.
 // - Decoded by the S31 JPEG engine (esp_driver_jpeg) into a temporary RGB565 buffer whose width and height are rounded
 //   up to the MCU (8 or 16 pixels), then the centred square is averaged down to COVER_ART_PX (box filter) into one of
-//   two output images. Baseline JPEG only (the engine does not do progressive JPEG): the cover is then left out.
+//   two output images. The engine does baseline 4:4:4 / 4:2:2 / 4:2:0 / grey only: progressive JPEG and other chroma
+//   samplings go to the software decoder (stb_image, decode_sw). Sizes whose width x height is not a multiple of 8
+//   are declared rounded up to the MCU (set_sof_size).
 // - Hand-over to the screen without a lock held while drawing: the decoder always writes the image the screen does
 //   not show (1 - s_shown); the screen takes the published one under a spinlock.
 
@@ -19,6 +21,7 @@
 #include <string.h>
 
 #include "driver/jpeg_decode.h"
+#include "stb_image.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -156,7 +159,71 @@ static void scale_square(const uint16_t *src, uint32_t stride, uint32_t w, uint3
     }
 }
 
-static bool decode(const uint8_t *jpg, size_t len)
+// Sets the frame size declared by the SOF marker (baseline / extended / progressive SOFn); false if not found.
+// The engine refuses a picture whose width x height is not a multiple of 8 (esp_driver_jpeg, jpeg_parse_marker.c);
+// a JPEG always codes whole MCUs, so declaring the size rounded up to the MCU decodes the same data plus the padding
+// the encoder put in the last MCU row / column, which the scaling below leaves out.
+static bool set_sof_size(uint8_t *jpg, size_t len, uint32_t w, uint32_t h)
+{
+    size_t pos = 2;   // After SOI
+    while (pos + 4 <= len) {
+        if (jpg[pos] != 0xFF) return false;
+        const uint8_t m = jpg[pos + 1];
+        if (m == 0xFF) { pos++; continue; }   // Fill byte
+        const size_t seg = (size_t)jpg[pos + 2] << 8 | jpg[pos + 3];
+        if (m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC) {
+            if (pos + 9 > len) return false;
+            jpg[pos + 5] = (uint8_t)(h >> 8);
+            jpg[pos + 6] = (uint8_t)h;
+            jpg[pos + 7] = (uint8_t)(w >> 8);
+            jpg[pos + 8] = (uint8_t)w;
+            return true;
+        }
+        if (m == 0xDA) return false;   // Start of scan before any SOF
+        pos += 2 + seg;
+    }
+    return false;
+}
+
+// Software fallback (stb_image, components/stb_image): progressive JPEG and the chroma samplings the engine refuses.
+// Slower (a few hundred ms for 600 x 600, in the calling task) and memory hungry (a progressive JPEG keeps all its
+// coefficients: about 6 bytes a pixel): limited to SW_MAX_PIXELS.
+static constexpr uint32_t SW_MAX_PIXELS = 1200 * 1200;
+
+static bool decode_sw(const uint8_t *jpg, size_t len, int64_t t0)
+{
+    int w = 0, h = 0, comp = 0;
+    if (!stbi_info_from_memory(jpg, (int)len, &w, &h, &comp) || w <= 0 || h <= 0 ||
+        (uint32_t)w * (uint32_t)h > SW_MAX_PIXELS) {
+        ESP_LOGW(TAG, "Pochette illisible (%u octets, %d x %d)", (unsigned)len, w, h);
+        return false;
+    }
+    uint8_t *rgb = stbi_load_from_memory(jpg, (int)len, &w, &h, &comp, 3);
+    if (rgb == nullptr) {
+        ESP_LOGW(TAG, "Pochette %d x %d : décodage logiciel impossible", w, h);
+        return false;
+    }
+    // RGB888 -> RGB565 in place (2 bytes written behind the 3 read)
+    uint16_t *px = (uint16_t *)rgb;
+    const size_t n = (size_t)w * h;
+    for (size_t i = 0; i < n; i++) {
+        const uint8_t *p = rgb + 3 * i;
+        px[i] = (uint16_t)((p[0] >> 3) << 11 | (p[1] >> 2) << 5 | p[2] >> 3);
+    }
+    const int target = begin_write();
+    scale_square(px, (uint32_t)w, (uint32_t)w, (uint32_t)h, s_img[target]);
+    publish(target, true);
+    stbi_image_free(rgb);
+    s_last_w = w;
+    s_last_h = h;
+    s_last_bytes = len;
+    s_last_us = (uint32_t)(esp_timer_get_time() - t0);
+    ESP_LOGI(TAG, "Pochette %d x %d (%u octets) décodée en logiciel, affichée en %" PRIu32 " x %" PRIu32 ", %" PRIu32
+             " ms", w, h, (unsigned)len, (uint32_t)PX, (uint32_t)PX, s_last_us / 1000);
+    return true;
+}
+
+static bool decode(uint8_t *jpg, size_t len)
 {
     if (!ensure_buffers()) {
         ESP_LOGE(TAG, "Mémoire ou décodeur JPEG indisponible");
@@ -166,15 +233,22 @@ static bool decode(const uint8_t *jpg, size_t len)
     jpeg_decode_picture_info_t info = {};
     if (jpeg_decoder_get_info(jpg, len, &info) != ESP_OK || info.width == 0 || info.height == 0 ||
         info.width > SRC_MAX || info.height > SRC_MAX) {
-        ESP_LOGW(TAG, "Pochette illisible (%u octets, %" PRIu32 " x %" PRIu32 ")", (unsigned)len, info.width,
-                 info.height);
-        return false;
+        // Not for the engine (progressive, other chroma sampling, too large): software
+        return decode_sw(jpg, len, t0);
     }
     // The engine writes whole MCUs: 16 pixels wide for 4:2:0 and 4:2:2, 8 for 4:4:4 and grey (16 high for 4:2:0)
     const uint32_t mcux = (info.sample_method == JPEG_DOWN_SAMPLING_YUV420 ||
                            info.sample_method == JPEG_DOWN_SAMPLING_YUV422) ? 16 : 8;
     const uint32_t stride = (info.width + mcux - 1) / mcux * mcux;
     const uint32_t rows = (info.height + 15) / 16 * 16;
+    if (info.width * info.height % 8 != 0) {
+        const uint32_t mcuy = info.sample_method == JPEG_DOWN_SAMPLING_YUV420 ? 16 : 8;
+        if (!set_sof_size(jpg, len, stride, (info.height + mcuy - 1) / mcuy * mcuy)) {
+            ESP_LOGW(TAG, "Pochette %" PRIu32 " x %" PRIu32 " : taille non multiple de 8, marqueur SOF introuvable",
+                     info.width, info.height);
+            return false;
+        }
+    }
     jpeg_decode_memory_alloc_cfg_t out_cfg = {};
     out_cfg.buffer_direction = JPEG_DEC_ALLOC_OUTPUT_BUFFER;
     size_t out_size = 0;
@@ -200,10 +274,12 @@ static bool decode(const uint8_t *jpg, size_t len)
         s_last_us = (uint32_t)(esp_timer_get_time() - t0);
         ESP_LOGI(TAG, "Pochette %" PRIu32 " x %" PRIu32 " (%u octets) affichée en %" PRIu32 " x %" PRIu32 ", %" PRIu32
                  " ms", info.width, info.height, (unsigned)len, (uint32_t)PX, (uint32_t)PX, s_last_us / 1000);
-    } else {
-        ESP_LOGW(TAG, "Décodage de la pochette : %s (JPEG progressif ?)", esp_err_to_name(err));
     }
     heap_caps_free(out);
+    if (!ok) {
+        ESP_LOGW(TAG, "Décodage matériel de la pochette : %s, essai en logiciel", esp_err_to_name(err));
+        ok = decode_sw(jpg, len, t0);
+    }
     return ok;
 }
 
@@ -222,7 +298,7 @@ bool CoverArt_decode(void)
     return ok;
 }
 
-bool CoverArt_decodeTest(void)
+bool CoverArt_decodeTest(bool software)
 {
     if (!ensure_buffers()) return false;
     // The engine reads its input by DMA: copied into the aligned input buffer (flash data may not be reachable)
@@ -231,6 +307,7 @@ bool CoverArt_decodeTest(void)
     memcpy(s_in, test_jpg_start, len);
     s_in_len = len;
     s_in_overflow = false;
+    if (software) return decode_sw(s_in, len, esp_timer_get_time());
     return CoverArt_decode();
 }
 

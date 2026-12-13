@@ -21,6 +21,7 @@
 #include "esp_app_desc.h"
 #include "esp_idf_version.h"
 #include "esp_heap_caps.h"
+#include "esp_memory_utils.h"
 #include "esp_timer.h"
 #include "ESP32.h"
 #include "MyWifi.h"
@@ -769,8 +770,9 @@ static int cover_status(int, char **) {
 
 // Built-in four-colour JPEG (red, green / blue, white): decoded by the hardware engine and shown on the player
 // screen; prints the centre of each quadrant to check the colour order without looking at the screen
-static int cover_test(int, char **) {
-    if (!CoverArt_decodeTest()) {
+static int cover_test(int argc, char **argv) {
+    const bool sw = argc > 1 && strcmp(argv[1], "sw") == 0;
+    if (!CoverArt_decodeTest(sw)) {
         printf("Décodage de l'image de test impossible\n");
         return 1;
     }
@@ -788,7 +790,7 @@ static int cover_test(int, char **) {
 
 static const subcmd_t cover_subs[] = {
     {"status", "", 0, 0, &cover_status, "Cover art decoded so far, last image."},
-    {"test", "", 0, 0, &cover_test, "Decode the built-in four-colour JPEG and show it on the player screen."},
+    {"test", "[sw]", 0, 1, &cover_test, "Decode the built-in four-colour JPEG (sw: with the software decoder) and show it."},
 };
 static const command_t cover_cmd = {"cover", "Cover art of the playing track.", cover_subs, COUNT_OF(cover_subs), 0,
                                     nullptr};
@@ -799,17 +801,22 @@ static const command_t cover_cmd = {"cover", "Cover art of the playing track.", 
 
 // Decrypts `len` bytes `n` times in place at `buf` (ciphertext + 16-byte tag), prints wall time and the CPU time of
 // this task (FreeRTOS run-time counter: the AES DMA wait blocks on an interrupt and is not CPU time)
+// The output goes to the same kind of memory as the input: internal DMA-capable SRAM or PSRAM. A plain internal
+// malloc may land in the LP RAM (0x2E000000, added to the heap), which the AES DMA cannot reach: the IDF port then
+// falls back to block-by-block AES + software GHASH, 2.8 Mo/s (what the first version of this bench measured above
+// 13.6 KB). mbedTLS's TLS records are decrypted in place in its input buffer (PSRAM: CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC).
 static void tls_bench_one(const char *what, psa_key_id_t key, uint8_t *buf, size_t len, int n) {
     static const uint8_t nonce[12] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
     static const uint8_t aad[13] = {0};
-    uint8_t *plain = (uint8_t *)heap_caps_malloc(len, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    const uint32_t caps = esp_ptr_external_ram(buf) ? MALLOC_CAP_SPIRAM : (MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+    uint8_t *plain = (uint8_t *)heap_caps_aligned_alloc(64, len, caps);
     if (plain == nullptr) { printf("%s : mémoire insuffisante\n", what); return; }
     memset(plain, 0x5A, len);
     size_t olen = 0;
     if (psa_aead_encrypt(key, PSA_ALG_GCM, nonce, sizeof(nonce), aad, sizeof(aad), plain, len, buf, len + 16, &olen)
         != PSA_SUCCESS) {
         printf("%s : chiffrement refusé\n", what);
-        free(plain);
+        heap_caps_free(plain);
         return;
     }
     TaskStatus_t ts;
@@ -829,12 +836,22 @@ static void tls_bench_one(const char *what, psa_key_id_t key, uint8_t *buf, size
     printf("%-30s %6u o : %7.1f µs/enreg., %6.2f Mo/s, CPU %5.1f %% du temps%s\n", what, (unsigned)len,
            (double)wall / n, mb / (wall / 1e6), wall ? 100.0 * (double)cpu / (double)wall : 0.0,
            bad ? " (ERREURS)" : "");
-    free(plain);
+    heap_caps_free(plain);
 }
 
-static int tls_bench(int, char **) {
+static int tls_bench(int argc, char **argv) {
+    // Sizes from the command line (bytes), else a default sweep
+    size_t sizes[12] = {1024, 2048, 4096, 8192, 16368};
+    int nsizes = 5;
+    if (argc > 1) {
+        nsizes = 0;
+        for (int i = 1; i < argc && nsizes < 12; i++) {
+            const long v = strtol(argv[i], nullptr, 10);
+            if (v >= 16 && v <= 16368) sizes[nsizes++] = (size_t)v;
+        }
+    }
     if (psa_crypto_init() != PSA_SUCCESS) { printf("psa_crypto_init a échoué\n"); return 1; }
-    for (const int bits : {128, 256}) {
+    for (const int bits : {128}) {
         psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
         psa_set_key_type(&attr, PSA_KEY_TYPE_AES);
         psa_set_key_bits(&attr, bits);
@@ -848,12 +865,12 @@ static int tls_bench(int, char **) {
         const size_t size = 16384 + 64;
         uint8_t *in = (uint8_t *)heap_caps_aligned_alloc(64, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
         uint8_t *ext = (uint8_t *)heap_caps_aligned_alloc(64, size, MALLOC_CAP_SPIRAM);
-        for (const size_t len : {(size_t)1024, (size_t)2048, (size_t)4080, (size_t)4096, (size_t)4112, (size_t)8192,
-                                 (size_t)16384 - 16}) {
+        for (int k = 0; k < nsizes; k++) {
+            const size_t len = sizes[k];
             const int n = len > 4096 ? 40 : 200;
             if (in) tls_bench_one("interne, aligné", key, in, len, n);
             if (in) tls_bench_one("interne, décalé de 5 (TLS)", key, in + 5, len, n);
-            if (ext && (len == 1024 || len > 16000)) tls_bench_one("PSRAM, aligné", key, ext, len, n);
+            if (ext) tls_bench_one("PSRAM, aligné", key, ext, len, n);
         }
         free(in);
         free(ext);
@@ -863,7 +880,7 @@ static int tls_bench(int, char **) {
 }
 
 static const subcmd_t tls_subs[] = {
-    {"bench", "", 0, 0, &tls_bench, "Time AES-GCM record decryption (internal / PSRAM, aligned / not)."},
+    {"bench", "[bytes...]", 0, 11, &tls_bench, "Time AES-GCM record decryption (internal / PSRAM, aligned / not)."},
 };
 static const command_t tls_cmd = {"tls", "HTTPS cost measurements.", tls_subs, COUNT_OF(tls_subs), 0, nullptr};
 

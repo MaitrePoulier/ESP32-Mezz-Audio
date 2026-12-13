@@ -54,6 +54,7 @@ idf_component_register(
         esp_audio_codec     # AAC decoder (BtAudio.cpp), MP3 / AAC / FLAC / Ogg decoders (WebRadio.cpp)
         minimp3             # MP3 decoder of the web radio (components/minimp3)
         dr_flac             # FLAC decoder of the µSD player (components/dr_flac)
+        stb_image           # Software JPEG fallback of the cover art (components/stb_image)
         esp_http_client     # Web radio streams
         mbedtls             # HTTPS: certificate bundle (esp_crt_bundle.h)
         oi_sbc              # SBC decoder of Bluedroid, built outside the stack (components/oi_sbc)

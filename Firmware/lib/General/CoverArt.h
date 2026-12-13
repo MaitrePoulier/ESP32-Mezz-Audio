@@ -22,7 +22,7 @@ size_t CoverArt_received(void);                         // Bytes received so far
 
 // Decoding (bt_app task, or the console for the built-in test image). Publishes the new image on success.
 bool CoverArt_decode(void);                             // The JPEG received
-bool CoverArt_decodeTest(void);                         // Built-in test JPEG (four colours)
+bool CoverArt_decodeTest(bool software);                // Built-in test JPEG (four colours); software: stb_image
 void CoverArt_clear(void);                              // No cover (any task)
 
 // Screen (LVGL task): true when the published image changed since *gen (updated); *pixels: RGB565 image of
