@@ -1,6 +1,7 @@
 #include "LcdDriver.h"
 
 #include "driver/gpio.h"
+#include "driver/ledc.h"
 #include "driver/i2c_master.h"
 #include "driver/ppa.h"
 #include "esp_cache.h"
@@ -370,6 +371,48 @@ i2c_master_bus_handle_t LcdDriver_get_i2c_bus(void)
     return s_touch_bus;
 }
 
+// ============================================================================
+// Backlight: LCD_BACKLIGHT_EN -> EN of the MT3608 boost (base board, U7) that feeds the panel LEDs (LEDA) with a
+// fixed 14.5 V (R16 732k / R17 31.6k), without a current regulator. Dimming = PWM of that EN pin by the LEDC: each
+// low period stops the converter (its output falls back to VIN through the diode, below the LED string voltage),
+// each high period restarts it (internal soft start, duration not given by the MT3608 datasheet). The response of the
+// brightness to the duty cycle and the frequency is measured, not assumed (console "bl pwm").
+// ============================================================================
+static constexpr ledc_mode_t BL_MODE = LEDC_LOW_SPEED_MODE;
+static constexpr ledc_timer_t BL_TIMER = LEDC_TIMER_0;
+static constexpr ledc_channel_t BL_CHANNEL = LEDC_CHANNEL_0;
+static constexpr ledc_timer_bit_t BL_BITS = LEDC_TIMER_10_BIT;
+static constexpr uint32_t BL_FULL = 1u << 10;            // Duty = BL_FULL: output always high
+static uint32_t s_bl_freq = 25000;                       // Above the audio band
+static uint32_t s_bl_permille = 1000;                    // Duty cycle while on
+static bool s_bl_on = true;
+
+static void backlight_apply(void)
+{
+    const uint32_t duty = s_bl_on ? (s_bl_permille * BL_FULL + 500) / 1000 : 0;
+    ledc_set_duty(BL_MODE, BL_CHANNEL, duty);
+    ledc_update_duty(BL_MODE, BL_CHANNEL);
+}
+
+static esp_err_t backlight_init(void)
+{
+    ledc_timer_config_t t = {};
+    t.speed_mode = BL_MODE;
+    t.duty_resolution = BL_BITS;
+    t.timer_num = BL_TIMER;
+    t.freq_hz = s_bl_freq;
+    t.clk_cfg = LEDC_AUTO_CLK;
+    ESP_RETURN_ON_ERROR(ledc_timer_config(&t), TAG, "LEDC timer");
+    ledc_channel_config_t c = {};
+    c.gpio_num = LCD_BACKLIGHT_EN;
+    c.speed_mode = BL_MODE;
+    c.channel = BL_CHANNEL;
+    c.timer_sel = BL_TIMER;
+    c.duty = BL_FULL;   // On at full brightness
+    c.hpoint = 0;
+    return ledc_channel_config(&c);
+}
+
 esp_err_t LcdDriver_init(void)
 {
     spi_line_config_t line_config = {};
@@ -482,15 +525,8 @@ esp_err_t LcdDriver_init(void)
         ESP_RETURN_ON_ERROR(esp_timer_start_periodic(resync, 1000 * 1000), TAG, "RGB watch timer failed");
     }
 
-    gpio_config_t backlight = {};
-    backlight.pin_bit_mask = 1ULL << LCD_BACKLIGHT_EN;
-    backlight.mode = GPIO_MODE_OUTPUT;
-    backlight.pull_up_en = GPIO_PULLUP_DISABLE;
-    backlight.pull_down_en = GPIO_PULLDOWN_DISABLE;
-    backlight.intr_type = GPIO_INTR_DISABLE;
     gpio_hold_dis(static_cast<gpio_num_t>(LCD_BACKLIGHT_EN));   // Held low by the critical-battery deep sleep
-    ESP_RETURN_ON_ERROR(gpio_config(&backlight), TAG, "backlight GPIO config failed");
-    ESP_RETURN_ON_ERROR(gpio_set_level(static_cast<gpio_num_t>(LCD_BACKLIGHT_EN), 1), TAG, "backlight enable failed");
+    ESP_RETURN_ON_ERROR(backlight_init(), TAG, "backlight PWM failed");
 
     return cst3240_init();
 }
@@ -695,13 +731,41 @@ void my_flush_cb(void *display, const void *area, uint8_t *pixels)
     }
 }
 
-// Backlight (GPIO LCD_BACKLIGHT_EN -> BACKLIGHTen of the base board converter)
 static bool s_screen_asleep = false;
 static bool s_wake_touch = false;   // Touch that woke the screen up: ignored until released
 
 void LcdDriver_set_backlight(bool on)
 {
-    gpio_set_level(static_cast<gpio_num_t>(LCD_BACKLIGHT_EN), on ? 1 : 0);
+    s_bl_on = on;
+    backlight_apply();
+}
+
+void LcdDriver_set_backlight_pwm(uint32_t permille, uint32_t freq_hz)
+{
+    if (freq_hz != 0 && freq_hz != s_bl_freq) {
+        const esp_err_t err = ledc_set_freq(BL_MODE, BL_TIMER, freq_hz);
+        if (err == ESP_OK) s_bl_freq = freq_hz;
+        else ESP_LOGW(TAG, "Fréquence du rétroéclairage %" PRIu32 " Hz refusée : %s", freq_hz, esp_err_to_name(err));
+    }
+    s_bl_permille = permille > 1000 ? 1000 : permille;
+    backlight_apply();
+}
+
+void LcdDriver_get_backlight_pwm(uint32_t *permille, uint32_t *freq_hz)
+{
+    *permille = s_bl_permille;
+    *freq_hz = s_bl_freq;
+}
+
+void LcdDriver_backlight_off_for_deep_sleep(void)
+{
+    // The LEDC stops in deep sleep: back to a plain GPIO driven low, held by the caller
+    ledc_stop(BL_MODE, BL_CHANNEL, 0);
+    gpio_config_t io = {};
+    io.pin_bit_mask = 1ULL << LCD_BACKLIGHT_EN;
+    io.mode = GPIO_MODE_OUTPUT;
+    gpio_config(&io);
+    gpio_set_level(static_cast<gpio_num_t>(LCD_BACKLIGHT_EN), 0);
 }
 
 bool LcdDriver_screen_is_asleep(void)

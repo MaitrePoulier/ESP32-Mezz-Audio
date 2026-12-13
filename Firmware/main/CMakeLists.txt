@@ -10,6 +10,7 @@ idf_component_register(
         "ESP32.cpp"
         "GuiEngine.cpp"
         "LcdDriverS31.cpp"
+        "CoverArt.cpp"
         "FuelGauge.cpp"     # MAX17055 on the touch I2C bus of the base board
         "SdCard.cpp"        # µSD on SDMMC slot 0 (J4)
         "WifiScreen.cpp"    # Event functions of the SquareLine Wifi screen
@@ -41,6 +42,8 @@ idf_component_register(
         driver
         esp_app_format
         esp_driver_gpio
+        esp_driver_ledc     # Backlight PWM (LcdDriverS31.cpp)
+        esp_driver_jpeg     # Cover art, hardware JPEG decoder (CoverArt.cpp)
         esp_driver_i2s
         esp_hal_clock       # APLL sigma-delta fraction for the drift correction (AudioOut.cpp)
         bt
@@ -66,6 +69,8 @@ idf_component_register(
         vfs
         esp_driver_spi  # Needed by LVGL's SPI files
         lvgl
+    EMBED_FILES
+        "cover_test.jpg"    # Four-colour 200 x 200 JPEG for the console test "cover test" (CoverArt.cpp)
 )
 
 if(CONFIG_LV_USE_PPA)

@@ -20,8 +20,13 @@
 
     // Touch I2C bus, shared with the MAX17055 battery gauge (nullptr before LcdDriver_init)
     i2c_master_bus_handle_t LcdDriver_get_i2c_bus(void);
-    // Backlight only (GPIO)
+    // Backlight only: LEDC PWM on the EN pin of the MT3608 boost (on = the duty cycle below, off = 0)
     void LcdDriver_set_backlight(bool on);
+    // Duty cycle while on (per mille, 1000 = always on) and PWM frequency (0: unchanged). Any task.
+    void LcdDriver_set_backlight_pwm(uint32_t permille, uint32_t freq_hz);
+    void LcdDriver_get_backlight_pwm(uint32_t *permille, uint32_t *freq_hz);
+    // Critical-battery deep sleep: PWM stopped, pin back to a GPIO driven low (the caller holds it)
+    void LcdDriver_backlight_off_for_deep_sleep(void);
     // Full screen sleep (LVGL task only): LVGL rendering suspended, backlight off, ST7701 asleep (pixel clock kept).
     // A touch wakes it up (that touch is not passed to the UI).
     void LcdDriver_screen_sleep(bool sleep);

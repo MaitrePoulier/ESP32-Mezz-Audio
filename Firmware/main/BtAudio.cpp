@@ -23,15 +23,21 @@
 //   outside the stack (components/oi_sbc: the S31 C build of esp_audio_codec's SBC decoder takes ~70 % of core 0). The frames also give the real bit rate and, for
 //   SBC, the bitpool the source really uses (the negotiated one is only a maximum).
 //
+// - Cover art (AVRCP 1.6, BIP over OBEX): when the phone's target offers it, the bt_app task opens the cover art
+//   connection; the metadata request then also asks for the image handle, and a new handle fetches the linked
+//   thumbnail (JPEG, 200 x 200 in the BIP spec), decoded by CoverArt (hardware JPEG engine) for the player screen.
+//
 // Security: while no source is connected, anybody in range can pair ("Just Works", no PIN) and stream audio.
 
 #include "BtAudio.h"
 #include "AudioOut.h"
+#include "CoverArt.h"
 #include "Console.h"
 #include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "freertos/idf_additions.h"   // xTaskCreatePinnedToCoreWithCaps: stacks in PSRAM
 
 #include <atomic>
 #include <inttypes.h>
@@ -84,6 +90,18 @@ static std::atomic<TickType_t> s_track_pos_tick{0};   // When the position was r
 static std::atomic<bool> s_player_playing{false};      // Play status of the phone's player
 static std::atomic<bool> s_vol_ntf_registered{false};  // The phone waits for our volume changes (AVRCP notification)
 
+// Cover art (state of the bt_app task, except the two flags)
+static std::atomic<bool> s_ca_supported{false};        // The phone's AVRCP target offers cover art
+static std::atomic<bool> s_ca_connected{false};        // Cover art (OBEX) connection open
+static uint32_t s_ca_last = 0;                         // Image handle shown or being fetched (0: none)
+static uint32_t s_ca_pending = 0;                      // Handle received while another image was being fetched
+static bool s_ca_getting = false;
+static TickType_t s_ca_get_tick = 0;
+static bool s_ca_waiting = false;                      // Metadata asked: a handle should come, else no cover
+static TickType_t s_ca_wait_tick = 0;
+static constexpr uint32_t CA_HANDLE_WAIT_MS = 2000;
+static constexpr uint32_t CA_GET_TIMEOUT_MS = 10000;
+
 // Texts written by the BTC task, read by the UI and the console
 static portMUX_TYPE s_text_lock = portMUX_INITIALIZER_UNLOCKED;
 static char s_peer_name[64] = "";
@@ -113,6 +131,11 @@ typedef enum {
     REQ_CT_PASSTHROUGH,     // param: AVRCP key (play, pause, next, previous), sent pressed then released
     REQ_TG_VOLUME_CHANGED,  // Volume changed on the board: tell the phone (if it registered for it)
     REQ_SET_DELAY,          // param: sample rate; A2DP delay report = AudioOut_latencyMs (the source delays its video)
+    REQ_CA_CONNECT,         // The phone offers cover art: open the cover art connection
+    REQ_CA_HANDLE,          // param: image handle of the track (7 decimal digits as a number), 0: no cover
+    REQ_CA_DECODE,          // The whole JPEG was received
+    REQ_CA_FAILED,          // The image transfer failed
+    REQ_CA_RESET,           // Cover art connection closed: no cover
 } req_type_t;
 typedef struct {
     req_type_t type;
@@ -729,6 +752,9 @@ static void avrc_ct_cb(esp_avrc_ct_cb_event_t event, esp_avrc_ct_cb_param_t *par
                 s_ct_hdl = ESP_AVRC_INVALID_CONN_HDL;
                 s_peer_rn_cap.bits = 0;
                 clear_track();
+                s_ca_supported = false;
+                s_ca_connected = false;
+                post(REQ_CA_RESET);
             }
             ESP_LOGI(TAG, "AVRCP contrôleur %s", param->conn_stat.connected ? "connecté" : "déconnecté");
             break;
@@ -767,10 +793,50 @@ static void avrc_ct_cb(esp_avrc_ct_cb_event_t event, esp_avrc_ct_cb_param_t *par
                 case ESP_AVRC_MD_ATTR_TITLE: set_text(s_title, sizeof(s_title), text); break;
                 case ESP_AVRC_MD_ATTR_ARTIST: set_text(s_artist, sizeof(s_artist), text); break;
                 case ESP_AVRC_MD_ATTR_ALBUM: set_text(s_album, sizeof(s_album), text); break;
+                case ESP_AVRC_MD_ATTR_COVER_ART: {
+                    // Image handle: 7 decimal digits (BIP); empty: the track has no cover
+                    uint32_t h = 0;
+                    bool digits = n == 7;
+                    for (int i = 0; i < n && digits; i++) {
+                        digits = text[i] >= '0' && text[i] <= '9';
+                        h = h * 10 + (uint32_t)(text[i] - '0');
+                    }
+                    if (n == 0) post(REQ_CA_HANDLE, 0);
+                    else if (digits) post(REQ_CA_HANDLE, h + 1);   // + 1: handle "0000000" is valid, 0 means none
+                    else ESP_LOGW(TAG, "Pochette : identifiant d'image \"%s\" non géré", text);
+                    break;
+                }
                 default: break;
             }
             break;
         }
+        case ESP_AVRC_CT_REMOTE_FEATURES_EVT:
+            ESP_LOGI(TAG, "AVRCP de la source : fonctions 0x%" PRIx32 ", cible 0x%x%s", param->rmt_feats.feat_mask,
+                     param->rmt_feats.tg_feat_flag,
+                     (param->rmt_feats.tg_feat_flag & ESP_AVRC_FEAT_FLAG_TG_COVER_ART) ? ", pochettes" : "");
+            s_ca_supported = (param->rmt_feats.tg_feat_flag & ESP_AVRC_FEAT_FLAG_TG_COVER_ART) != 0;
+            if (s_ca_supported.load() && !s_ca_connected.load()) post(REQ_CA_CONNECT);
+            break;
+        case ESP_AVRC_CT_COVER_ART_STATE_EVT:
+            if (param->cover_art_state.state == ESP_AVRC_COVER_ART_CONNECTED) {
+                ESP_LOGI(TAG, "Pochettes : connexion ouverte");
+                s_ca_connected = true;
+                post(REQ_CT_METADATA);   // Again, with the image handle this time
+            } else {
+                ESP_LOGI(TAG, "Pochettes : connexion fermée (%d)", param->cover_art_state.reason);
+                s_ca_connected = false;
+                post(REQ_CA_RESET);
+            }
+            break;
+        case ESP_AVRC_CT_COVER_ART_DATA_EVT:
+            // The data is only valid during the callback: copied here (BTC task), decoded by the bt_app task
+            if (param->cover_art_data.status != ESP_BT_STATUS_SUCCESS) {
+                post(REQ_CA_FAILED);
+                break;
+            }
+            CoverArt_append(param->cover_art_data.p_data, param->cover_art_data.data_len);
+            if (param->cover_art_data.final) post(REQ_CA_DECODE);
+            break;
         case ESP_AVRC_CT_PLAY_STATUS_RSP_EVT:
             s_track_length = param->play_status_rsp.song_length;
             s_track_pos_tick = xTaskGetTickCount();
@@ -929,6 +995,32 @@ static uint8_t next_tl(void)
     return tl;
 }
 
+// Cover art: fetch the linked thumbnail of an image handle (bt_app task). The data comes in the BTC task.
+static void ca_get(uint32_t handle_plus_1)
+{
+    char h[12];
+    snprintf(h, sizeof(h), "%07" PRIu32, (handle_plus_1 - 1) % 10000000);
+    s_ca_last = handle_plus_1;
+    CoverArt_begin();
+    const esp_err_t err = esp_avrc_ct_cover_art_get_linked_thumbnail((uint8_t *)h);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Pochette %s : demande refusée (%s)", h, esp_err_to_name(err));
+        CoverArt_clear();
+        return;
+    }
+    s_ca_getting = true;
+    s_ca_get_tick = xTaskGetTickCount();
+}
+
+// Transfer over (decoded, failed or timed out): the handle that came meanwhile, if any
+static void ca_next(void)
+{
+    s_ca_getting = false;
+    const uint32_t next = s_ca_pending;
+    s_ca_pending = 0;
+    if (next != 0 && next != s_ca_last) ca_get(next);
+}
+
 static void handle(const req_t &r)
 {
     const esp_avrc_conn_hdl_t ct = s_ct_hdl;
@@ -944,8 +1036,13 @@ static void handle(const req_t &r)
             break;
         case REQ_CT_METADATA:
             if (ct != ESP_AVRC_INVALID_CONN_HDL) {
-                esp_avrc_ct_send_metadata_cmd_by_handle(
-                    ct, next_tl(), ESP_AVRC_MD_ATTR_TITLE | ESP_AVRC_MD_ATTR_ARTIST | ESP_AVRC_MD_ATTR_ALBUM);
+                uint8_t attrs = ESP_AVRC_MD_ATTR_TITLE | ESP_AVRC_MD_ATTR_ARTIST | ESP_AVRC_MD_ATTR_ALBUM;
+                if (s_ca_connected.load()) {
+                    attrs |= ESP_AVRC_MD_ATTR_COVER_ART;
+                    s_ca_waiting = true;   // No handle within CA_HANDLE_WAIT_MS: this track has no cover
+                    s_ca_wait_tick = xTaskGetTickCount();
+                }
+                esp_avrc_ct_send_metadata_cmd_by_handle(ct, next_tl(), attrs);
             }
             break;
         case REQ_CT_PLAY_STATUS:
@@ -971,6 +1068,44 @@ static void handle(const req_t &r)
                 esp_avrc_ct_send_passthrough_cmd_by_handle(ct, next_tl(), (uint8_t)r.param, ESP_AVRC_PT_CMD_STATE_RELEASED);
             }
             break;
+        case REQ_CA_CONNECT:
+            if (!s_ca_connected.load()) {
+                const esp_err_t err = esp_avrc_ct_cover_art_connect(ESP_AVRC_CA_MTU_MAX);
+                if (err != ESP_OK) ESP_LOGW(TAG, "Pochettes : connexion refusée (%s)", esp_err_to_name(err));
+            }
+            break;
+        case REQ_CA_HANDLE:
+            s_ca_waiting = false;
+            if (r.param == 0) {
+                s_ca_last = 0;
+                if (!s_ca_getting) CoverArt_clear();
+            } else if (s_ca_getting) {
+                if (r.param != s_ca_last) s_ca_pending = r.param;
+            } else if (r.param != s_ca_last) {
+                ca_get(r.param);
+            }
+            break;
+        case REQ_CA_DECODE:
+            if (s_ca_getting) {
+                CoverArt_decode();
+                if (s_ca_last == 0) CoverArt_clear();   // "No cover" came during the transfer
+                ca_next();
+            }
+            break;
+        case REQ_CA_FAILED:
+            if (s_ca_getting) {
+                ESP_LOGW(TAG, "Pochette : transfert échoué");
+                CoverArt_clear();
+                ca_next();
+            }
+            break;
+        case REQ_CA_RESET:
+            s_ca_getting = false;
+            s_ca_waiting = false;
+            s_ca_last = 0;
+            s_ca_pending = 0;
+            CoverArt_clear();
+            break;
         case REQ_TG_VOLUME_CHANGED:
             // A notification is one-shot: the phone registers again after our CHANGED answer
             if (s_tg_hdl != ESP_AVRC_INVALID_CONN_HDL && s_vol_ntf_registered.exchange(false)) {
@@ -992,6 +1127,17 @@ static void bt_app_task(void *)
             continue;
         }
         // Every RSSI_PERIOD_MS without a request
+        const TickType_t now = xTaskGetTickCount();
+        if (s_ca_waiting && now - s_ca_wait_tick >= pdMS_TO_TICKS(CA_HANDLE_WAIT_MS)) {
+            s_ca_waiting = false;   // The phone gave no image handle: no cover for this track
+            s_ca_last = 0;
+            if (!s_ca_getting) CoverArt_clear();
+        }
+        if (s_ca_getting && now - s_ca_get_tick >= pdMS_TO_TICKS(CA_GET_TIMEOUT_MS)) {
+            ESP_LOGW(TAG, "Pochette : pas de réponse");
+            CoverArt_clear();
+            ca_next();
+        }
         const bool connected = s_conn_state.load() == ESP_A2D_CONNECTION_STATE_CONNECTED;
         probe_window(connected);
         if (!connected) continue;
@@ -1015,6 +1161,11 @@ static void log_sram(const char *when)
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024),
              (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024));
 }
+
+// bt_dec and bt_app stacks in PSRAM (12 KB of internal SRAM spared). Allowed because neither task writes to the
+// flash: a flash write from a task whose stack is in PSRAM asserts (esp_cache_utils.c). Bluedroid stores the pairing
+// keys from its own BTC task. audio_out keeps an internal stack (it feeds the I2S).
+static constexpr UBaseType_t TASK_STACK_CAPS = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
 
 esp_err_t BtAudio_init(void)
 {
@@ -1064,13 +1215,14 @@ esp_err_t BtAudio_init(void)
     probe_install();
     s_dec_queue = xQueueCreate(DEC_QUEUE_LEN, sizeof(dec_msg_t));
     if (s_dec_queue == nullptr ||
-        xTaskCreatePinnedToCore(bt_dec_task, "bt_dec", DEC_STACK, nullptr, DEC_PRIORITY, nullptr, 0) != pdPASS) {
+        xTaskCreatePinnedToCoreWithCaps(bt_dec_task, "bt_dec", DEC_STACK, nullptr, DEC_PRIORITY, nullptr, 0,
+                                        TASK_STACK_CAPS) != pdPASS) {
         err = ESP_ERR_NO_MEM;
         goto fail;
     }
     s_req_queue = xQueueCreate(16, sizeof(req_t));
     if (s_req_queue == nullptr ||
-        xTaskCreatePinnedToCore(bt_app_task, "bt_app", 4096, nullptr, 6, nullptr, 0) != pdPASS) {
+        xTaskCreatePinnedToCoreWithCaps(bt_app_task, "bt_app", 4096, nullptr, 6, nullptr, 0, TASK_STACK_CAPS) != pdPASS) {
         err = ESP_ERR_NO_MEM;
         goto fail;
     }
@@ -1150,6 +1302,8 @@ void BtAudio_printStatus(void)
                     "charge %u %%", st.dec_frames, st.dec_errors, st.dec_queue_drops, st.dec_load_pct);
     }
     console_row("AVRCP", "%s, volume %s", st.avrcp ? "connecté" : "non", st.abs_volume ? "piloté par la source" : "fixe");
+    console_row("Pochettes", "%s", s_ca_connected.load() ? "connexion ouverte"
+                                   : s_ca_supported.load() ? "proposées, connexion fermée" : "non proposées par la source");
     if (st.title[0] != 0) console_row("Titre", "%s", console_safe_text(safe, sizeof(safe), st.title));
     if (st.artist[0] != 0) console_row("Artiste", "%s", console_safe_text(safe, sizeof(safe), st.artist));
     if (st.album[0] != 0) console_row("Album", "%s", console_safe_text(safe, sizeof(safe), st.album));

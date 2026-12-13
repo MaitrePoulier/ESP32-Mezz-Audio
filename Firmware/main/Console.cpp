@@ -31,6 +31,7 @@
 #include "SdCard.h"
 #include "AudioOut.h"
 #include "BtAudio.h"
+#include "CoverArt.h"
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -572,6 +573,23 @@ static int bl_on_off(int argc, char **argv) {
     return 0;
 }
 
+// "bl pwm [permille [Hz]]": backlight duty cycle and PWM frequency (test of the dimming through the MT3608 EN pin)
+static int bl_pwm(int argc, char **argv) {
+    uint32_t permille, freq;
+    LcdDriver_get_backlight_pwm(&permille, &freq);
+    if (argc >= 2) {
+        const long p = strtol(argv[1], nullptr, 10);
+        const long f = argc >= 3 ? strtol(argv[2], nullptr, 10) : 0;
+        if (p < 0 || p > 1000 || f < 0 || f > 1000000) {
+            return USAGE_ERROR;
+        }
+        LcdDriver_set_backlight_pwm((uint32_t)p, (uint32_t)f);
+        LcdDriver_get_backlight_pwm(&permille, &freq);
+    }
+    printf("Rétroéclairage : rapport cyclique %" PRIu32 " ‰, %" PRIu32 " Hz\n", permille, freq);
+    return 0;
+}
+
 // "bl test": battery current with the backlight on then off (MAX17055).
 // On USB, the system is powered by USB and the battery only sees its charge: USB must be unplugged, which restarts
 // the board. So "bl test" only arms the test (NVS); it runs at the next boot on battery (console_blTestAtBoot),
@@ -723,12 +741,48 @@ static int bl_cycle(int argc, char **argv) {
 static const subcmd_t bl_subs[] = {
     {"cycle", "[n]", 0, 1, &bl_cycle, "Screen sleep / wake-up n times (1..50): display desync test."},
     {"on", "", 0, 0, &bl_on_off, "Backlight on."},
+    {"pwm", "[permille [Hz]]", 0, 2, &bl_pwm, "Backlight PWM duty cycle (0..1000) and frequency; no argument: show them."},
     {"off", "", 0, 0, &bl_on_off, "Backlight off (GPIO60, EN of the MT3608 LED boost), no automatic sleep meanwhile."},
     {"test", "[last]", 0, 1, &bl_test,
      "Arm the battery-current test for the next boot on battery (unplug USB): backlight on/off/sleep; "
      "last: show the latest result."},
 };
 static const command_t bl_cmd = {"bl", "Backlight and battery-current test.", bl_subs, COUNT_OF(bl_subs), -1, nullptr};
+
+// ============================================================================
+// cover: cover art of the playing track
+// ============================================================================
+
+static int cover_status(int, char **) {
+    CoverArt_printStatus();
+    return 0;
+}
+
+// Built-in four-colour JPEG (red, green / blue, white): decoded by the hardware engine and shown on the player
+// screen; prints the centre of each quadrant to check the colour order without looking at the screen
+static int cover_test(int, char **) {
+    if (!CoverArt_decodeTest()) {
+        printf("Décodage de l'image de test impossible\n");
+        return 1;
+    }
+    static const struct { int x, y; const char *expected; } q[] = {
+        {COVER_ART_PX / 4, COVER_ART_PX / 4, "rouge"}, {3 * COVER_ART_PX / 4, COVER_ART_PX / 4, "vert"},
+        {COVER_ART_PX / 4, 3 * COVER_ART_PX / 4, "bleu"}, {3 * COVER_ART_PX / 4, 3 * COVER_ART_PX / 4, "blanc"}};
+    for (const auto &p : q) {
+        uint8_t r, g, b;
+        if (CoverArt_pixel(p.x, p.y, &r, &g, &b)) printf("(%3d,%3d) attendu %-6s : R %3u G %3u B %3u\n", p.x, p.y,
+                                                         p.expected, r, g, b);
+    }
+    CoverArt_printStatus();
+    return 0;
+}
+
+static const subcmd_t cover_subs[] = {
+    {"status", "", 0, 0, &cover_status, "Cover art decoded so far, last image."},
+    {"test", "", 0, 0, &cover_test, "Decode the built-in four-colour JPEG and show it on the player screen."},
+};
+static const command_t cover_cmd = {"cover", "Cover art of the playing track.", cover_subs, COUNT_OF(cover_subs), 0,
+                                    nullptr};
 
 // ============================================================================
 // audio
@@ -957,6 +1011,7 @@ void register_custom_commands(void) {
     register_command(&touch_cmd);
     register_command(&sd_cmd);
     register_command(&bl_cmd);
+    register_command(&cover_cmd);
     register_command(&audio_cmd);
     register_command(&bt_cmd);
     register_command(&cpu_cmd);

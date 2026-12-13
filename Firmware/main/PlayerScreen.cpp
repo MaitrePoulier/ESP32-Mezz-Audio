@@ -2,7 +2,7 @@
 //
 // Built in code and kept for the whole run; first of the screens changed by a horizontal swipe (GuiEngine:
 // Player - Bluetooth - Game of Life - System).
-// - Track: title, artist, album, position (AVRCP).
+// - Track: cover art (CoverArt, when the phone sends it; a note symbol otherwise), title, artist, album, position.
 // - Buttons: previous, play / pause, next (AVRCP passthrough to the phone), volume - / + (applied here and notified
 //   to the phone, whose slider follows).
 // - Source in one line (codec, rate, bit rate) and its rating drawn as dots.
@@ -14,6 +14,7 @@
 #include "PlayerScreen.h"
 #include "AudioOut.h"
 #include "BtAudio.h"
+#include "CoverArt.h"
 #include "UiWidgets.h"
 #include "ui.h"
 
@@ -44,6 +45,12 @@ static lv_obj_t *s_title, *s_artist, *s_album, *s_track_bar, *s_track_time;
 static lv_obj_t *s_btn_prev, *s_btn_play, *s_btn_next, *s_play_icon;
 static lv_obj_t *s_volume, *s_source, *s_source2, *s_quality;
 static uint32_t s_tick = 0;
+
+// Cover art: canvas on one of the two CoverArt images (one draw buffer descriptor each), symbol when there is none
+static lv_obj_t *s_cover, *s_cover_none;
+static lv_draw_buf_t s_cover_buf[2];
+static const uint16_t *s_cover_pix[2] = {nullptr, nullptr};
+static uint32_t s_cover_gen = 0;
 
 // Spectrum
 static float *s_re, *s_im, *s_win, *s_cos, *s_sin;     // PSRAM
@@ -80,11 +87,17 @@ static void volume_cb(lv_event_t *e)
 // Spectrum
 // ============================================================================
 
-// In-place radix-2 complex FFT (decimation in time), FFT_N points
-static void fft(float *re, float *im)
+// Real FFT of FFT_N points through a complex FFT of HALF_N points (about half the time of the FFT_N-point complex
+// FFT used before, 1.6 ms a frame, 2026-12-13). The even samples go to the real part, the odd ones to the imaginary
+// part; the spectrum of the real signal is then rebuilt from Z[k] and Z[HALF_N - k]:
+//   X[k] = (Z[k] + conj Z[M-k]) / 2 - j W^k (Z[k] - conj Z[M-k]) / 2,   W = exp(-2 pi j / FFT_N), M = HALF_N
+static constexpr int HALF_N = FFT_N / 2;
+
+// In-place radix-2 complex FFT (decimation in time), HALF_N points. Twiddles from the FFT_N tables (one in two).
+static void fft_half(float *re, float *im)
 {
-    for (int i = 1, j = 0; i < FFT_N; i++) {
-        int bit = FFT_N >> 1;
+    for (int i = 1, j = 0; i < HALF_N; i++) {
+        int bit = HALF_N >> 1;
         for (; j & bit; bit >>= 1) j ^= bit;
         j ^= bit;
         if (i < j) {
@@ -92,9 +105,9 @@ static void fft(float *re, float *im)
             t = im[i]; im[i] = im[j]; im[j] = t;
         }
     }
-    for (int len = 2; len <= FFT_N; len <<= 1) {
-        const int half = len >> 1, step = FFT_N / len;
-        for (int i = 0; i < FFT_N; i += len) {
+    for (int len = 2; len <= HALF_N; len <<= 1) {
+        const int half = len >> 1, step = FFT_N / len;   // exp(-2 pi j k / len) = table[k x FFT_N / len]
+        for (int i = 0; i < HALF_N; i += len) {
             for (int k = 0; k < half; k++) {
                 const float wr = s_cos[k * step], wi = -s_sin[k * step];
                 float *ar = &re[i + k], *ai = &im[i + k], *br = &re[i + k + half], *bi = &im[i + k + half];
@@ -108,10 +121,38 @@ static void fft(float *re, float *im)
     }
 }
 
+// x: FFT_N samples (windowed here). Out: power |X[k]|^2 of bins 0..HALF_N-1 in pw (may be x + HALF_N). im: HALF_N.
+static void real_fft_power(float *x, float *im, float *pw)
+{
+    for (int n = 0; n < HALF_N; n++) {   // In place: x[n] is written after x[2n] and x[2n+1] were read
+        const float even = x[2 * n] * s_win[2 * n];
+        im[n] = x[2 * n + 1] * s_win[2 * n + 1];
+        x[n] = even;
+    }
+    fft_half(x, im);
+    // k = 0: DC (Z[0] real + imaginary parts)
+    pw[0] = (x[0] + im[0]) * (x[0] + im[0]);
+    // k and M - k together: both need Z[k] and Z[M-k]; k = M/2 pairs with itself
+    for (int k = 1; k <= HALF_N / 2; k++) {
+        const int m = HALF_N - k;
+        const float zr = x[k], zi = im[k], cr = x[m], ci = im[m];
+        // Even part E = (Z[k] + conj Z[m]) / 2, odd part O = (Z[k] - conj Z[m]) / (2 j)
+        const float er = 0.5f * (zr + cr), ei = 0.5f * (zi - ci);
+        const float or_ = 0.5f * (zi + ci), oi = -0.5f * (zr - cr);
+        // X[k] = E + W^k O, X[m] = conj(E) - conj(W^k O) x ... written out with W^m = -conj(W^k)
+        const float wr = s_cos[k], wi = -s_sin[k];
+        const float tr = wr * or_ - wi * oi, ti = wr * oi + wi * or_;
+        const float xr = er + tr, xi = ei + ti;      // X[k]
+        const float yr = er - tr, yi = -ei + ti;     // X[m] = conj(E[k]) - conj(W^k O[k])
+        pw[k] = xr * xr + xi * xi;
+        pw[m] = yr * yr + yi * yi;
+    }
+}
+
 static bool spectrum_init(void)
 {
     s_re = (float *)heap_caps_malloc(FFT_N * sizeof(float), MALLOC_CAP_SPIRAM);
-    s_im = (float *)heap_caps_malloc(FFT_N * sizeof(float), MALLOC_CAP_SPIRAM);
+    s_im = (float *)heap_caps_malloc(HALF_N * sizeof(float), MALLOC_CAP_SPIRAM);
     s_win = (float *)heap_caps_malloc(FFT_N * sizeof(float), MALLOC_CAP_SPIRAM);
     s_cos = (float *)heap_caps_malloc(FFT_N / 2 * sizeof(float), MALLOC_CAP_SPIRAM);
     s_sin = (float *)heap_caps_malloc(FFT_N / 2 * sizeof(float), MALLOC_CAP_SPIRAM);
@@ -139,11 +180,8 @@ static void spectrum_compute(float db[BANDS], float offset_db)
         for (int b = 0; b < BANDS; b++) db[b] = DB_MIN;
         return;
     }
-    for (int i = 0; i < FFT_N; i++) {
-        s_re[i] *= s_win[i];
-        s_im[i] = 0;
-    }
-    fft(s_re, s_im);
+    float *const pw = s_re + HALF_N;   // Power of bins 0..HALF_N-1, over the second half of the samples
+    real_fft_power(s_re, s_im, pw);
     const float rate = (float)AudioOut_sampleRate();
     const float df = rate / FFT_N;
     const float f_high = fminf(F_HIGH, 0.48f * rate);
@@ -155,7 +193,7 @@ static void spectrum_compute(float db[BANDS], float offset_db)
         if (k1 < k0) k0 = k1 = (int)lroundf(sqrtf(f0 * f1) / df);
         if (k1 >= FFT_N / 2) k1 = FFT_N / 2 - 1;
         float p = 0;
-        for (int k = k0; k <= k1; k++) p = fmaxf(p, s_re[k] * s_re[k] + s_im[k] * s_im[k]);
+        for (int k = k0; k <= k1; k++) p = fmaxf(p, pw[k]);
         db[b] = p > 0 ? 10.0f * log10f(p) + scale_db + offset_db : DB_MIN;
     }
 }
@@ -377,6 +415,29 @@ static void update_source(const BtAudio_status_t &bt, const AudioOut_stats_t &ou
     }
 }
 
+static void update_cover(void)
+{
+    const uint16_t *pix = nullptr;
+    if (!CoverArt_take(&s_cover_gen, &pix)) return;
+    if (pix == nullptr) {
+        lv_obj_set_hidden(s_cover, true);
+        lv_obj_set_hidden(s_cover_none, false);
+        return;
+    }
+    // One descriptor per CoverArt image: the one being replaced is never the one LVGL draws
+    int i = pix == s_cover_pix[0] ? 0 : pix == s_cover_pix[1] ? 1 : s_cover_pix[0] == nullptr ? 0 : 1;
+    if (s_cover_pix[i] != pix) {
+        s_cover_pix[i] = pix;
+        const uint32_t stride = COVER_ART_PX * 2;
+        lv_draw_buf_init(&s_cover_buf[i], COVER_ART_PX, COVER_ART_PX, LV_COLOR_FORMAT_RGB565, stride, (void *)pix,
+                         stride * COVER_ART_PX);
+    }
+    lv_canvas_set_draw_buf(s_cover, &s_cover_buf[i]);   // Drops the image cache: same address, new content
+    lv_obj_invalidate(s_cover);
+    lv_obj_set_hidden(s_cover, false);
+    lv_obj_set_hidden(s_cover_none, true);
+}
+
 static void timer_cb(lv_timer_t *)
 {
     if (lv_screen_active() != s_scr) return;
@@ -386,6 +447,7 @@ static void timer_cb(lv_timer_t *)
     if (s_tick++ % TEXT_EVERY != 0) return;
     BtAudio_status_t bt;
     BtAudio_getStatus(&bt);
+    update_cover();
     update_header(bt, out);
     update_track(bt, out);
     update_source(bt, out);
@@ -436,13 +498,29 @@ static void create(void)
     lv_obj_align(s_time, LV_ALIGN_TOP_RIGHT, -24, 14);
 
     // Track
+    // Track: cover on the left (COVER_ART_PX = inner height of the card), texts on the right
     lv_obj_t *track = ui_card(s_scr, 16, 50, 768, 150);
-    s_title = ui_line(track, &ui_font_Big, UI_COLOR_TEXT, 0, 2, 744);
-    s_artist = ui_line(track, &ui_font_Big, UI_COLOR_DIM, 0, 2 + big_h + 6, 744);
-    s_album = ui_line(track, &ui_font_Medium, UI_COLOR_DIM, 0, 2 + 2 * big_h + 12, 744);
+    static constexpr int32_t TX = COVER_ART_PX + 16, TW = 744 - TX;
+    s_cover_none = lv_obj_create(track);
+    lv_obj_remove_style_all(s_cover_none);
+    lv_obj_set_pos(s_cover_none, 0, 0);
+    lv_obj_set_size(s_cover_none, COVER_ART_PX, COVER_ART_PX);
+    lv_obj_set_style_bg_opa(s_cover_none, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_cover_none, lv_color_hex(UI_COLOR_TRACK), LV_PART_MAIN);
+    lv_obj_set_style_radius(s_cover_none, 6, LV_PART_MAIN);
+    lv_obj_set_clickable(s_cover_none, false);
+    lv_obj_t *note = ui_label(s_cover_none, &lv_font_montserrat_36, UI_COLOR_DIM, LV_SYMBOL_AUDIO);
+    lv_obj_center(note);
+    s_cover = lv_canvas_create(track);
+    lv_obj_set_pos(s_cover, 0, 0);
+    lv_obj_set_clickable(s_cover, false);
+    lv_obj_set_hidden(s_cover, true);
+    s_title = ui_line(track, &ui_font_Big, UI_COLOR_TEXT, TX, 2, TW);
+    s_artist = ui_line(track, &ui_font_Big, UI_COLOR_DIM, TX, 2 + big_h + 6, TW);
+    s_album = ui_line(track, &ui_font_Medium, UI_COLOR_DIM, TX, 2 + 2 * big_h + 12, TW);
     s_track_bar = lv_bar_create(track);
-    lv_obj_set_pos(s_track_bar, 0, 112);
-    lv_obj_set_size(s_track_bar, 590, 8);
+    lv_obj_set_pos(s_track_bar, TX, 112);
+    lv_obj_set_size(s_track_bar, 590 - TX, 8);
     lv_bar_set_range(s_track_bar, 0, 1000);
     lv_obj_set_style_bg_color(s_track_bar, lv_color_hex(UI_COLOR_TRACK), LV_PART_MAIN);
     lv_obj_set_style_bg_color(s_track_bar, lv_color_hex(UI_COLOR_ACCENT), LV_PART_INDICATOR);

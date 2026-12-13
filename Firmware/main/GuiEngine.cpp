@@ -290,7 +290,7 @@ static void battery_critical_sleep(const FuelGauge_t &battery)
     ESP_LOGW(TAG, "Batterie critique (%.0f %%, %.2f V) : veille profonde. Brancher l'USB puis appuyer sur RESET.",
              battery.soc_percent, battery.voltage_V);
     LcdDriver_screen_sleep(true);                               // Backlight off, ST7701 DISPOFF + SLPIN
-    gpio_set_level(static_cast<gpio_num_t>(LCD_BACKLIGHT_EN), 0);
+    LcdDriver_backlight_off_for_deep_sleep();                   // LEDC stopped, GPIO driven low
     gpio_hold_en(static_cast<gpio_num_t>(LCD_BACKLIGHT_EN));     // Backlight kept off during deep sleep (S31: the
                                                                 // hold of a single GPIO also applies in deep sleep)
     vTaskDelay(pdMS_TO_TICKS(100));                             // Log and last µSD writes (fsync) can finish
