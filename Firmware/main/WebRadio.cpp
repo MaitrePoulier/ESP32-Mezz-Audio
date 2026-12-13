@@ -87,7 +87,12 @@ static const WebRadio_station_t STATIONS[] = {
     {"ICI Musique", "Musique, Montréal", "MP3 128", 128, "http://playerservices.streamtheworld.com/api/livestream-redirect/CBFXFM_SRC.mp3"},
     {"ICI Première", "Parlé, Montréal", "MP3 128", 128, "http://playerservices.streamtheworld.com/api/livestream-redirect/CBFFM_SRC.mp3"},
     {"CKOI 96,9", "Pop, Montréal", "MP3 96", 96, "http://playerservices.streamtheworld.com/api/livestream-redirect/CKOIFM.mp3"},
-    {"CHYZ 94,3", "Universitaire, Québec", "MP3 128", 128, "http://ecoutez.chyz.ca:8000/mp3"},
+    // Chiptune (user, 2026-12-13: NES and C64), same checks
+    {"SLAY Radio", "C64 remix", "MP3 128", 128, "http://relay3.slayradio.org:8000/"},
+    {"The SID Station", "C64 SID", "MP3 256", 256, "http://c64radio.com/listen/the_sid_station/radio.mp3"},
+    {"Kaaosradio Chiptune", "Chiptune, Finlande", "MP3 256", 256, "http://stream.kaaosradio.fi:8000/chip"},
+    {"Rainwave Chiptunes", "Jeux NES, Game Boy...", "MP3 VBR", 100, "http://allrelays.rainwave.cc/chiptune.mp3"},
+    {"Gamesboro", "Musique de jeux vidéo", "MP3 128", 128, "http://radio.gamesboro.org/listen/gamesboro_radio/radio.mp3"},
 };
 static constexpr int STATION_COUNT = sizeof(STATIONS) / sizeof(STATIONS[0]);
 
@@ -782,7 +787,7 @@ static void stream_once(Stream &s, const char *url)
     Http h = {};
     esp_http_client_config_t cfg = {};
     cfg.url = url;
-    cfg.timeout_ms = 5000;
+    cfg.timeout_ms = 10000;   // StreamTheWorld's _SRC streams send their first byte after about 5.3 s
     cfg.buffer_size = 4096;
     cfg.buffer_size_tx = 1024;
     cfg.disable_auto_redirect = true;   // Redirects followed below: our header capture sees the final response
