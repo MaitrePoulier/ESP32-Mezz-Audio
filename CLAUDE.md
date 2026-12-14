@@ -85,3 +85,18 @@ Verified on hardware (2026-12-11): Bluetooth Classic on the S31 with this IDF co
 
 - If you are not sure of something (a pin, an ESP-IDF API, a datasheet value), say "I do not know" or say plainly that it is unverified. Check the datasheets in `Datasheets/`, the KiCad files or the code first.
 - `ESP32-Mezz-Chargeur` is read-only for Claude.
+
+## To try
+
+Remind the user of these at the start of a session; they decide when to change code.
+
+- **LVGL double draw buffer, 2 × 48 lines** (measured on ESP32-Mezz-Chargeur 2026-12-14, same base board, display in direct DMA, `CONFIG_LV_DRAW_LAYER_SIMPLE_BUF_SIZE` = 40960 as here). With 2 buffers, LVGL renders the next strip while the PPA rotates the previous one: the flush is hidden behind the rendering and the CPU load drops. `ui benchmark`, average of the 16 scenes:
+
+  | Draw buffer | FPS | CPU | Render / flush | Internal SRAM free (Chargeur, no Bluetooth) |
+  |---|---|---|---|---|
+  | 1 × 48 lines (Audio today) | 26 | 55 % | 16 / 5 ms | 248 KB |
+  | 1 × 72 lines | 27 | 57 % | 13 / 7 ms | 205 KB |
+  | **2 × 48 lines** | **27** | **50 %** | 16 / **2** ms | 171 KB |
+
+  "Containers with overlay" 20 → 25 FPS; most other scenes were already near 30 FPS. Cost: one more 75 KB buffer of DMA-capable internal SRAM (`LV_BUF_COUNT = 2` in `GuiEngine.cpp`, the code already handles it). On the Chargeur the WiFi time sync at boot still works (136 KB of main SRAM left while the driver runs). **Here the Bluetooth Classic controller needs its 52 KB** (with 72 lines it failed and the board rebooted in a loop, 2026-12-11): before keeping it, check the Bluetooth init over several boots, the radio mode (WiFi streaming, HTTPS), the µSD player and codec changes, and the free / minimum internal SRAM (`ui stat`). If it does not fit, 2 × 32 lines (2 × 51 KB, only 27 KB more than today) is the next thing to measure; below 48 lines the LVGL benchmark warns.
+- Measuring tip: compare with `ui benchmark`, not `ui perf` on the Game of Life (its load depends on the pattern drawn at random: 19 to 84 % CPU from one start to another on the Chargeur).
