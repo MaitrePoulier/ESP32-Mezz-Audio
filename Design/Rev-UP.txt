@@ -1,0 +1,147 @@
+========================================================================================
+MEZZANINE PCM1794A (Hardware/)
+========================================================================================
+
+1. Remplacer les 2 oscillateurs fixes par un oscillateur I2C Si549              [PCB+FW]
+   Aujourd'hui : deux oscillateurs fixes, 22,5792 MHz et 24,576 MHz, choisis par le S31
+   (CLK_22p5792en, CLK_24p5760en), donnent directement l'horloge SCK du PCM1794A.
+   Problème : une source Bluetooth ou une radio web impose son propre débit. Avec une
+   horloge fixe, on ne peut plus suivre cette dérive (-20 à +25 ppm mesuré avec le PC,
+   -5 ppm avec le Pixel 6 Pro). Il faudrait rééchantillonner (plus bit-exact) ou sauter /
+   répéter des échantillons. Avec le PCM5122, le firmware tire l'APLL du S31 à la place
+   (boucle PI d'AudioOut, +-300 ppm, pas d'environ 1,5 ppm). La lecture µSD n'est pas
+   concernée.
+
+   Choix (2026-12-14) : Skyworks Si549, référence 549CAAC000148BBG
+   (JLCPCB C1689056, pièce Extended, en précommande : stock 0 le 2026-12-14,
+   environ 21,87 USD pièce, bobine complète 50 ; assemblé par JLCPCB en SMT).
+   Datasheet : Datasheets/Si549_datasheet.pdf.
+   Lecture de la référence (guide de commande de la datasheet) : 549 / C = sortie CMOS /
+   A = 0,2-1500 MHz / A = OE sur la broche 1, actif haut / C = révision / 000148 =
+   configuration d'usine (fréquence de démarrage et adresse I2C : inconnues, sans
+   importance : seul sur son bus I2C, l'adresse se trouve par un scan au démarrage) /
+   B = +-25 ppm / B = boîtier 3,2 x 5 mm / G = -40 à 85 °C. La tension d'alimentation
+   n'est pas dans la référence : CMOS en 1,8, 2,5 ou 3,3 V, ici 3,3 V.
+   Le firmware programme 22,5792 ou 24,576 MHz par I2C au démarrage, PCM1794A tenu en
+   reset (RSTn) jusque-là : la fréquence de démarrage importe peu.
+   Le Si548 (même circuit, 6 broches, datasheet Datasheets/Si548_datasheet.pdf) était le
+   premier choix, mais JLCPCB et LCSC ne l'ont pas (seulement par Global Sourcing) et il
+   ne se soude pas à la main (DFN 2,5 x 3,2 mm). Les caractéristiques ci-dessous sont les
+   mêmes pour les deux.
+     - 0,2 à 1500 MHz (CMOS jusqu'à 250 MHz) : un seul composant pour 22,5792 et
+       24,576 MHz (et 45,1584 / 49,152 MHz si besoin). Remplace les 2 oscillateurs et
+       leur sélection.
+     - Mode ADPLL (§5.6) : registre ADPLL_DELTA_M de 24 bits (registres 231-233, octet
+       de poids faible d'abord, appliqué à l'écriture de l'octet de poids fort),
+       +-950 ppm autour de la fréquence nominale, pas de 0,0001164 ppm, sans
+       discontinuité, stabilisé en < 100 µs. La boucle de dérive actuelle y écrit au lieu
+       de l'APLL : le flux reste bit-exact.
+     - Passage 44,1 <-> 48 kHz : plus de +-950 ppm, donc « grand changement »,
+       40 ms max. Le DAC est déjà coupé (MUTE) autour des changements de fréquence.
+     - Gigue en CMOS (10 à 250 MHz) : 200 fs RMS typique (12 kHz - 20 MHz). Gigue
+       ajoutée pendant l'activité I2C : 15 fs typique pour le Si548 (à >= 200 MHz
+       seulement) ; pas de chiffre pour le Si549, dont SDA / SCL sont plus près de la
+       sortie (Skyworks recommande le Si548 pour l'ADPLL). Parade : le firmware n'écrit
+       le registre que quand la correction change (environ une fois par seconde au plus),
+       le bus reste au repos le reste du temps.
+
+   À prévoir au schéma :
+     - SCK du PCM1794A et entrée MCLK du S31 sur la sortie du Si549 (le S31 reste
+       esclave de cette horloge).
+     - Un bus I2C dédié (2 GPIO du S31), comme le demande la datasheet.
+     - Alimentation propre et filtrée (1,8, 2,5 ou 3,3 V ; rejet -83 dBc pour 50 mVpp
+       d'ondulation de 100 kHz à 1 MHz).
+     - Consommation : 87 mA typique, 127 mA max en CMOS. Sur batterie, couper son
+       alimentation hors lecture (interrupteur de charge commandé par le S31). Au
+       rallumage il repart sur sa fréquence d'usine, la boucle reprend la main.
+     - Boîtier 3,2 x 5 mm, 8 plots (SDA / SCL sur les plots centraux 7 et 8) :
+       empreinte « SMD5032-8P » de JLCPCB, à vérifier contre le dessin de la datasheet
+       (§6.2).
+     - Broche OE (broche 1, active haut) : la relier à un GPIO du S31 ou au +3V3.
+
+   Calcul du bruit dû à l'horloge (2026-12-14, calcul, pas une mesure) :
+     Le Si548 / Si549 n'est pas dans l'outil de Skyworks (Oscillator Phase Noise Lookup,
+     https://www.skyworksinc.com/tools/oscillator-phase-noise). Courbes du Si540 (même
+     famille DSPLL, fréquence fixe, 125 fs annoncés contre 95 fs pour le Si548 / Si549), sortie
+     LVDS, mesurées par Skyworks (Agilent E5052B) :
+
+       Écart          22,5792 MHz      24,576 MHz
+       100 Hz         -129,5 dBc/Hz    -127,2 dBc/Hz
+       1 kHz          -139,2           -138,2
+       10 kHz         -150,3           -148,5
+       100 kHz        -155,4           -154,8
+       1 MHz          -162,0           -161,5
+       Gigue RMS      188 fs           180 fs        (12 kHz - 20 MHz)
+
+     Le Si549 devrait être égal ou meilleur (200 fs annoncés en CMOS à ces fréquences,
+     cohérent avec ces courbes). Sous 100 Hz d'écart : pas de donnée.
+
+     Le bruit de phase de l'horloge module le signal : de part et d'autre d'un son de
+     fréquence f_son, il crée des bandes latérales au niveau
+         L_son(écart) = L_horloge(écart) + 20 log10(f_son / f_horloge)
+     Pire cas : un son pleine échelle à 20 kHz, horloge à 24,576 MHz :
+         20 log10(20 000 / 24 576 000) = -61,8 dB
+         écart 100 Hz : -127,2 - 61,8 = environ -189 dBc/Hz
+         écart 1 kHz  : -138,2 - 61,8 = environ -200 dBc/Hz
+     Plancher de bruit du PCM1794A : dynamique 127 dB (stéréo) sur 20 kHz de bande,
+     soit par Hz : -127 - 10 log10(20 000) = -127 - 43 = environ -170 dBFS/Hz.
+     Le bruit dû à l'horloge reste donc environ 20 dB sous le bruit propre du DAC dans
+     le pire cas, et bien plus bas avec de la musique (énergie surtout sous quelques kHz :
+     à 1 kHz le facteur vaut -87,8 dB au lieu de -61,8 dB).
+     Conclusion : la gigue ne limite pas la qualité du PCM1794A avec le Si549.
+     Limites du calcul :
+       - courbes du Si540 en LVDS, pas du Si549 en CMOS ;
+       - rien sous 100 Hz d'écart (le bruit monte près de la porteuse, mais ce bruit-là
+         est masqué par le son lui-même) ;
+       - effet de la gigue sur le modulateur delta-sigma du PCM1794A (horloge suréchantil-
+         lonnée) pas modélisé ;
+       - à mesurer sur la carte quand elle existera.
+
+2. Tout souder soi-même (fer + microscope), sans assemblage JLCPCB                   [PCB]
+   Une seule carte voulue : l'assemblage (PCBA) coûte cher pour si peu (minimum de
+   3 cartes chez JLCPCB d'après l'utilisateur). Revue de la BOM le 2026-12-14
+   (empreintes lues dans ESP32-Mezz-Audio.kicad_pcb ; tout est sur la face du dessus).
+
+   Sans problème au fer :
+     - 28 condensateurs et 25 résistances 0402 (pince, flux, panne fine) ;
+     - C28, C29, C88, C92, C94 en 1210 « HandSolder », LED D1 en 0603 ;
+     - U1 PCM1794A en SSOP-28 au pas de 0,65 mm (soudure en glissé avec flux) ;
+     - U4 (SOT-23-6), U6 (SOT-23-5) ;
+     - Y1, Y2 (oscillateurs 3225, empreinte HandSoldering), ou le Si549 de l'item 1 ;
+     - J2 (jack PJ-320D), J6 et J7 (barrettes traversantes).
+
+   À modifier (boîtiers sans pattes, plot thermique sous le corps) :
+   a) U2, U3 OPA1612 : WSON-8 3x3 au pas de 0,5 mm avec plot thermique
+      (OPA1612AIDRGR). Passer à la version SOIC-8 (OPA1612AID / OPA1612AIDR) : même
+      puce, soudable au fer. Changer l'empreinte et la référence LCSC.
+   b) U5 OPA1622 : VSON-10 3x3 au pas de 0,5 mm, seul boîtier existant (à ma
+      connaissance). Plot thermique relié à V- (choix de l'utilisateur ; à confirmer
+      dans la datasheet de TI). Empreinte « spéciale fer » ci-dessous.
+   c) U11 TPS7A4700 : VQFN-20 5x5 au pas de 0,65 mm, plot thermique de 3,15 mm à
+      souder (masse et dissipation). Empreinte « spéciale fer » ci-dessous.
+   d) Si549 (item 1), boîtier 3,2 x 5 mm : flancs métallisés (cotes A2 / A3 de la
+      datasheet, §6.2), donc soudable au fer. Partir du motif de la datasheet (§7.2,
+      IPC-7351, pastilles NSMD, dégagement du vernis >= 60 µm), allonger les 6
+      pastilles des grands côtés (0,74 x 1,60 mm) en Y et les 2 pastilles des bouts
+      (0,90 x 0,70 mm, SDA / SCL) en X de 0,6 à 1 mm vers l'extérieur ; garder les
+      cotes intérieures ; pas de via dans les pastilles. Vérifier SDA / SCL à la
+      loupe : un mauvais contact ne se verrait qu'au scan I2C.
+
+   Empreinte « spéciale fer » pour un boîtier à plot thermique (b, c) :
+     - pastilles du pourtour allongées de 0,4 à 0,6 mm vers l'extérieur ;
+     - 1 ou 2 trous métallisés de 0,8 à 1 mm dans le plot central ;
+     - souder le pourtour par le dessus, puis remplir les trous par le dessous au fer :
+       la soudure coule jusqu'au plot ;
+     - contrôle : pourtour au microscope ; plot central à l'ohmmètre (V- pour U5, masse
+       pour U11) et en fonctionnement (température du LDO, sortie stable).
+
+   Variante : faire assembler par JLCPCB seulement les pièces difficiles (U5, U11, le
+   Si549, éventuellement U2 / U3) et souder le reste soi-même. Coût : frais fixes,
+   frais par pièce « Extended » différente, minimum de cartes ; tarifs pas vérifiés,
+   faire un devis.
+
+3. Régénérer la BOM avant de commander                                              [PCB]
+   Hardware/ESP32-Mezz-Audio.csv (2026-10-30) est en retard sur le PCB (2026-11-13) :
+     - C96, C97, C98, C99 (0402) sont sur le PCB mais pas dans la BOM ;
+     - C26 et C27 (47 µF) sont dans la BOM mais plus sur le PCB.
+   Y ajouter les changements des items 1 et 2 (Si549 C1689056, OPA1612 en SOIC-8).
