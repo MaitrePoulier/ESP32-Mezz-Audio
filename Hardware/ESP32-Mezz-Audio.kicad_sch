@@ -11,7 +11,7 @@
 		(comment 1 "by Yannick Vallée, ing.")
 	)
 	(lib_symbols
-		(symbol "YV-library:CAPN330PM50V0-00"
+(symbol "YV-library:CAPN330PM50V0-00"
 			(pin_numbers
 				(hide yes)
 			)
@@ -23,7 +23,7 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "C16"
+			(property "Reference" "C"
 				(at -4.572 -2.54 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -56,7 +56,7 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
+			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/d201eeba51d37102ca19729cce19e312.pdf?productCode=C2177105"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -67,7 +67,7 @@
 					)
 				)
 			)
-			(property "Description" "Cap C0G, 330pF, 50V, ±1%, 0402"
+			(property "Description" "CAP, 330pF, 0402, C0G, 50V, ±1%"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -188,7 +188,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:CAPN560PM50V0-00"
+(symbol "YV-library:CAPN560PM50V0-00"
 			(pin_numbers
 				(hide yes)
 			)
@@ -200,7 +200,7 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "C16"
+			(property "Reference" "C"
 				(at -4.572 -2.54 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -233,7 +233,7 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
+			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4eca2bb4b507f1633db47e922d632b95.pdf?productCode=C5182456"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -244,7 +244,7 @@
 					)
 				)
 			)
-			(property "Description" "Cap C0G, 560pF, 50V, ±1%, 0402"
+			(property "Description" "CAP, 560pF, 0402, C0G, 50V, ±1%"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -365,7 +365,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:CAPX10U0M6V30-00"
+(symbol "YV-library:CAPX10U0M6V30-00"
 			(pin_numbers
 				(hide yes)
 			)
@@ -377,7 +377,7 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "C13"
+			(property "Reference" "C"
 				(at 1.524 2.286 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -399,7 +399,7 @@
 					(justify left)
 				)
 			)
-			(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+			(property "Footprint" "Capacitor_SMD:C_0402_1005Metric_Pad0.74x0.62mm_HandSolder"
 				(at 0.9652 -3.81 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -410,7 +410,7 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
+			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/65bc266350d348ca20afaa6e412e395a.pdf?productCode=C15525"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -421,7 +421,7 @@
 					)
 				)
 			)
-			(property "Description" "Cap X5R, 10uF, 6.3V, ±20%, 0402"
+			(property "Description" "CAP, 10uF, 0402, X5R, 6.3V, ±20%"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -542,7 +542,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:CAPX220NM25V0-00"
+(symbol "YV-library:CAPX220NM25V0-00"
 			(pin_numbers
 				(hide yes)
 			)
@@ -554,7 +554,7 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "C18"
+			(property "Reference" "C"
 				(at 3.048 -2.032 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -587,7 +587,7 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
+			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -598,7 +598,7 @@
 					)
 				)
 			)
-			(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+			(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -719,7 +719,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:Conn-AudioJack"
+(symbol "YV-library:CON-000-011"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -735,7 +735,7 @@
 					)
 				)
 			)
-			(property "Value" "Conn-AudioJack"
+			(property "Value" "PJ-320D"
 				(at 0 6.35 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -756,7 +756,7 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
+			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/50aca6c1750ca25d6422baa81dc852bf.pdf?productCode=C431535"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -767,7 +767,7 @@
 					)
 				)
 			)
-			(property "Description" "Audio Jack, 4 Poles (TRRS), 12V 1A 3.5mm Headphone Jack Copper Gold, -30℃~+70℃"
+			(property "Description" "CON, Audio Jack, 3.5mm, 4 Poles (TRRS), Right Angle, 12V, 1A, -30℃~+70℃"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -822,7 +822,7 @@
 					)
 				)
 			)
-			(symbol "Conn-AudioJack_0_1"
+			(symbol "CON-000-011_0_1"
 				(rectangle
 					(start -6.35 -5.08)
 					(end -7.62 -7.62)
@@ -894,7 +894,7 @@
 					)
 				)
 			)
-			(symbol "Conn-AudioJack_1_1"
+			(symbol "CON-000-011_1_1"
 				(pin passive line
 					(at 5.08 -2.54 180)
 					(length 2.54)
@@ -970,7 +970,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:IC-OPA1612AxD"
+(symbol "YV-library:IC-000-009"
 			(pin_names
 				(offset 0.127)
 			)
@@ -990,7 +990,7 @@
 					(justify left)
 				)
 			)
-			(property "Value" "OPA1612A"
+			(property "Value" "OPA1612AIDRGR"
 				(at 1.016 -4.572 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1023,7 +1023,7 @@
 					)
 				)
 			)
-			(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
+			(property "Description" "IC, Op Amp, Dual, Audio, Bipolar-Input, SoundPlus, WSON-8-EP (3x3)"
 				(at 5.08 -19.558 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1077,7 +1077,7 @@
 					)
 				)
 			)
-			(property "ki_fp_filters" "SOIC*3.9x4.9mm*P1.27mm* DIP*W7.62mm* TO*99* OnSemi*Micro8* TSSOP*3x3mm*P0.65mm* TSSOP*4.4x3mm*P0.65mm* MSOP*3x3mm*P0.65mm* SSOP*3.9x4.9mm*P0.635mm* LFCSP*2x2mm*P0.5mm* *SIP* SOIC*5.3x6.2mm*P1.27mm*"
+			(property "ki_fp_filters" "WSON*3x3mm*P0.5mm*"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1088,7 +1088,7 @@
 					)
 				)
 			)
-			(symbol "IC-OPA1612AxD_1_1"
+			(symbol "IC-000-009_1_1"
 				(polyline
 					(pts
 						(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)
@@ -1156,7 +1156,7 @@
 					)
 				)
 			)
-			(symbol "IC-OPA1612AxD_2_1"
+			(symbol "IC-000-009_2_1"
 				(polyline
 					(pts
 						(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)
@@ -1224,10 +1224,10 @@
 					)
 				)
 			)
-			(symbol "IC-OPA1612AxD_3_1"
+			(symbol "IC-000-009_3_1"
 				(pin power_in line
 					(at -2.54 -7.62 90)
-					(length 3.81)
+					(length 2.54)
 					(name "V-"
 						(effects
 							(font
@@ -1245,7 +1245,7 @@
 				)
 				(pin power_in line
 					(at -2.54 7.62 270)
-					(length 3.81)
+					(length 2.54)
 					(name "V+"
 						(effects
 							(font
@@ -1263,8 +1263,8 @@
 				)
 				(pin power_in line
 					(at 0 -7.62 90)
-					(length 3.81)
-					(name "PAD"
+					(length 2.54)
+					(name "Thermal"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1282,7 +1282,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:IC-OPA1622"
+(symbol "YV-library:IC-000-010"
 			(pin_names
 				(offset 0.127)
 			)
@@ -1302,7 +1302,7 @@
 					(justify left)
 				)
 			)
-			(property "Value" "OPA1622"
+			(property "Value" "OPA1622IDRCR"
 				(at 3.81 3.81 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1335,7 +1335,7 @@
 					)
 				)
 			)
-			(property "Description" "IC, High-Fidelity, Bipolar-Input, Audio Operational Amplifier, VSON-10"
+			(property "Description" "IC, Op Amp, Dual, Audio, Bipolar-Input, Headphone driver, Enable, VSON-10-EP (3x3)"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1400,7 +1400,19 @@
 					)
 				)
 			)
-			(symbol "IC-OPA1622_1_1"
+			(symbol "IC-000-010_1_1"
+				(polyline
+					(pts
+						(xy 0 5.08) (xy 0 2.54)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
 				(polyline
 					(pts
 						(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08) (xy -5.08 5.08)
@@ -1433,7 +1445,7 @@
 				)
 				(pin input line
 					(at 0 7.62 270)
-					(length 5.08)
+					(length 2.54)
 					(name "EN"
 						(effects
 							(font
@@ -1486,7 +1498,7 @@
 					)
 				)
 			)
-			(symbol "IC-OPA1622_2_1"
+			(symbol "IC-000-010_2_1"
 				(polyline
 					(pts
 						(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08) (xy -5.08 5.08)
@@ -1554,10 +1566,10 @@
 					)
 				)
 			)
-			(symbol "IC-OPA1622_3_1"
+			(symbol "IC-000-010_3_1"
 				(pin power_in line
 					(at -2.54 7.62 270)
-					(length 3.81)
+					(length 2.54)
 					(name "V+"
 						(effects
 							(font
@@ -1575,7 +1587,7 @@
 				)
 				(pin power_in line
 					(at 0 -7.62 90)
-					(length 5.08)
+					(length 2.54)
 					(name "GND"
 						(effects
 							(font
@@ -1593,7 +1605,7 @@
 				)
 				(pin power_in line
 					(at -2.54 -7.62 90)
-					(length 3.81)
+					(length 2.54)
 					(name "V-"
 						(effects
 							(font
@@ -1610,10 +1622,9 @@
 					)
 				)
 				(pin passive line
-					(at -2.54 -7.62 90)
-					(length 3.81)
-					(hide yes)
-					(name "V-"
+					(at -5.08 -7.62 90)
+					(length 2.54)
+					(name "Thermal"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1631,7 +1642,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:IC-PCM1794A"
+(symbol "YV-library:IC-000-011"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -1647,7 +1658,7 @@
 					)
 				)
 			)
-			(property "Value" "IC-PCM1794A"
+			(property "Value" "PCM1794ADBR"
 				(at 11.43 19.05 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1679,7 +1690,7 @@
 					)
 				)
 			)
-			(property "Description" "IC, 24-Bit, 192-kHz Sampling, Advanced Segment, Audio Stereo Digital-to-Analog Converter, HW Control, SSOP-28"
+			(property "Description" "IC, DAC, Audio, Stereo, 24 bits, 192kHz, Advanced Segment, Current output, Hardware control, SSOP-28"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1734,7 +1745,7 @@
 					)
 				)
 			)
-			(symbol "IC-PCM1794A_0_1"
+			(symbol "IC-000-011_0_1"
 				(rectangle
 					(start -15.24 17.78)
 					(end 15.24 -17.78)
@@ -1747,7 +1758,7 @@
 					)
 				)
 			)
-			(symbol "IC-PCM1794A_1_1"
+			(symbol "IC-000-011_1_1"
 				(pin input line
 					(at -17.78 2.54 0)
 					(length 2.54)
@@ -2255,7 +2266,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:RES10K0M-00"
+(symbol "YV-library:RES10K0M-01"
 			(pin_numbers
 				(hide yes)
 			)
@@ -2267,7 +2278,7 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "R2"
+			(property "Reference" "R"
 				(at 2.286 -0.762 90)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2300,7 +2311,7 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
+			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4c0b79e38e6d4c45bfe38306d8d17eec.pdf?productCode=C491106"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2311,7 +2322,7 @@
 					)
 				)
 			)
-			(property "Description" "Res, 10kΩ, 50V, 62.5mW, Thin Film, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+			(property "Description" "RES, 10kΩ, 0402, 62.5mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2366,7 +2377,7 @@
 					)
 				)
 			)
-			(symbol "RES10K0M-00_0_1"
+			(symbol "RES10K0M-01_0_1"
 				(rectangle
 					(start -1.016 -2.54)
 					(end 1.016 2.54)
@@ -2379,7 +2390,7 @@
 					)
 				)
 			)
-			(symbol "RES10K0M-00_1_1"
+			(symbol "RES10K0M-01_1_1"
 				(pin passive line
 					(at 0 3.81 270)
 					(length 1.27)
@@ -2419,7 +2430,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:RES1K00M-00"
+(symbol "YV-library:RES1K00M-00"
 			(pin_numbers
 				(hide yes)
 			)
@@ -2431,7 +2442,7 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "R14"
+			(property "Reference" "R"
 				(at -0.254 -6.858 90)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2462,7 +2473,7 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
+			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/9f8ff91af91e357a83f75738079fb1a2.pdf?productCode=C509028"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2473,7 +2484,7 @@
 					)
 				)
 			)
-			(property "Description" "Res, 1kΩ, 50V, 63mW, Thin Film Resistor, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+			(property "Description" "RES, 1kΩ, 0402, 63mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2581,7 +2592,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:RES1K58M-00"
+(symbol "YV-library:RES1K58M-00"
 			(pin_numbers
 				(hide yes)
 			)
@@ -2593,7 +2604,7 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "R14"
+			(property "Reference" "R"
 				(at -0.254 -6.858 90)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2624,7 +2635,7 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
+			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/46d7760c582640714d605308a25a220a.pdf?productCode=C852613"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2635,7 +2646,7 @@
 					)
 				)
 			)
-			(property "Description" "Res, 1.58kΩ, 50V, 63mW, Thin Film Resistor, ±0.1%, ±25ppm/℃, 0402, -55℃~+155℃"
+			(property "Description" "RES, 1.58kΩ, 0402, 63mW, ±0.1%, Thin Film, 50V, ±25ppm/℃, -55℃~+155℃"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2743,7 +2754,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:RES33R0M-00"
+(symbol "YV-library:RES33R0M-00"
 			(pin_numbers
 				(hide yes)
 			)
@@ -2755,7 +2766,7 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "R14"
+			(property "Reference" "R"
 				(at -0.254 -6.858 90)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2786,7 +2797,7 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
+			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/10b101aabc31b8d52f24ab595abb1b9f.pdf?productCode=C2906868"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2797,7 +2808,7 @@
 					)
 				)
 			)
-			(property "Description" "Res, 33Ω, 50V, 62.5mW, Thick Film, ±1%, ±100ppm/℃, 0402, -55℃~+155℃"
+			(property "Description" "RES, 33Ω, 0402, 62.5mW, ±1%, Thick Film, 50V, ±100ppm/℃, -55℃~+155℃"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2905,7 +2916,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:RES560RM-00"
+(symbol "YV-library:RES560RM-00"
 			(pin_numbers
 				(hide yes)
 			)
@@ -2917,7 +2928,7 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "R14"
+			(property "Reference" "R"
 				(at -0.254 -6.858 90)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2927,7 +2938,7 @@
 					)
 				)
 			)
-			(property "Value" "560R"
+			(property "Value" "560Ω"
 				(at 0 -0.254 90)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2948,7 +2959,7 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
+			(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/5ebd40053f827e77f3f1c7d7a49852c6.pdf?productCode=C28566372"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2959,7 +2970,7 @@
 					)
 				)
 			)
-			(property "Description" "Res, 560Ω, 50V, 62mW, Thin Film Resistor, ±0.1%, ±25ppm/℃, 0402, -55℃~+155℃"
+			(property "Description" "RES, 560Ω, 0402, 62mW, ±0.1%, Thin Film, 50V, ±25ppm/℃, -55℃~+155℃"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -3067,14 +3078,14 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "YV-library:SN74LV1T34DBV"
+(symbol "YV-library:IC-000-012"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
 			(property "Reference" "U"
-				(at -7.366 8.89 0)
+				(at -7.366 10.16 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -3084,8 +3095,8 @@
 					(justify left)
 				)
 			)
-			(property "Value" "SN74LVC2G34"
-				(at 2.286 -9.398 0)
+			(property "Value" "SN74LVC2G34DBVR(UMW)"
+				(at 2.286 -8.128 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
@@ -3096,7 +3107,7 @@
 				)
 			)
 			(property "Footprint" "Package_TO_SOT_SMD:SOT-23-6"
-				(at 16.764 -15.494 0)
+				(at 16.764 -14.224 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -3106,8 +3117,8 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
-				(at 27.686 -11.938 0)
+			(property "Datasheet" "https://www.ti.com/lit/ds/symlink/sn74lvc2g34.pdf"
+				(at 27.686 -10.668 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -3117,8 +3128,8 @@
 					)
 				)
 			)
-			(property "Description" "IC, 2x Buffers, Vin 1.65V~5.5V, 10uA, Iout 24mA, 6.6ns@5V, 50pF, 74LVC Push-pull, SOT23-6, -40℃~+85℃"
-				(at 42.672 -16.764 0)
+			(property "Description" "IC, Buffer, Dual, 74LVC, 1.65V~5.5V, 24mA, Push-pull, SOT-23-6, -40℃~+85℃"
+				(at 42.672 -15.494 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -3129,7 +3140,7 @@
 				)
 			)
 			(property "LCSC" "C7394039"
-				(at 0 0 0)
+				(at 0 1.27 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -3140,7 +3151,7 @@
 				)
 			)
 			(property "PartNumber" "SN74LVC2G34DBVR(UMW)"
-				(at 0 0 0)
+				(at 0 1.27 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -3150,8 +3161,8 @@
 					)
 				)
 			)
-			(property "ki_keywords" "single buffer level shift"
-				(at 0 0 0)
+			(property "ki_keywords" "dual buffer level shift"
+				(at 0 1.27 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -3162,7 +3173,7 @@
 				)
 			)
 			(property "ki_fp_filters" "SOT?23*"
-				(at 0 0 0)
+				(at 0 1.27 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -3172,10 +3183,10 @@
 					)
 				)
 			)
-			(symbol "SN74LV1T34DBV_0_1"
+			(symbol "IC-000-012_0_1"
 				(rectangle
-					(start -8.89 7.62)
-					(end 8.89 -7.62)
+					(start -7.62 7.62)
+					(end 7.62 -5.08)
 					(stroke
 						(width 0.254)
 						(type default)
@@ -3186,7 +3197,7 @@
 				)
 				(polyline
 					(pts
-						(xy -0.762 1.27) (xy -2.54 1.27)
+						(xy -0.762 2.54) (xy -2.54 2.54)
 					)
 					(stroke
 						(width 0)
@@ -3198,7 +3209,7 @@
 				)
 				(polyline
 					(pts
-						(xy -0.762 -1.27) (xy -2.54 -1.27)
+						(xy -0.762 0) (xy -2.54 0)
 					)
 					(stroke
 						(width 0)
@@ -3210,7 +3221,7 @@
 				)
 				(polyline
 					(pts
-						(xy 1.016 1.27) (xy 2.54 1.27)
+						(xy 1.016 2.54) (xy 2.54 2.54)
 					)
 					(stroke
 						(width 0)
@@ -3222,7 +3233,7 @@
 				)
 				(polyline
 					(pts
-						(xy 1.016 -1.27) (xy 2.54 -1.27)
+						(xy 1.016 0) (xy 2.54 0)
 					)
 					(stroke
 						(width 0)
@@ -3233,10 +3244,10 @@
 					)
 				)
 			)
-			(symbol "SN74LV1T34DBV_1_1"
+			(symbol "IC-000-012_1_1"
 				(polyline
 					(pts
-						(xy -0.762 0.508) (xy -0.762 2.032) (xy 1.016 1.27) (xy -0.762 0.508)
+						(xy -0.762 1.778) (xy -0.762 3.302) (xy 1.016 2.54) (xy -0.762 1.778)
 					)
 					(stroke
 						(width 0)
@@ -3248,7 +3259,7 @@
 				)
 				(polyline
 					(pts
-						(xy -0.762 -2.032) (xy -0.762 -0.508) (xy 1.016 -1.27) (xy -0.762 -2.032)
+						(xy -0.762 -0.762) (xy -0.762 0.762) (xy 1.016 0) (xy -0.762 -0.762)
 					)
 					(stroke
 						(width 0)
@@ -3259,7 +3270,7 @@
 					)
 				)
 				(pin input line
-					(at -11.43 1.27 0)
+					(at -10.16 2.54 0)
 					(length 2.54)
 					(name "INA1"
 						(effects
@@ -3277,7 +3288,7 @@
 					)
 				)
 				(pin power_in line
-					(at 0 -10.16 90)
+					(at 0 -7.62 90)
 					(length 2.54)
 					(name "GND"
 						(effects
@@ -3295,7 +3306,7 @@
 					)
 				)
 				(pin input line
-					(at -11.43 -1.27 0)
+					(at -10.16 0 0)
 					(length 2.54)
 					(name "INA2"
 						(effects
@@ -3313,7 +3324,7 @@
 					)
 				)
 				(pin output line
-					(at 11.43 -1.27 180)
+					(at 10.16 0 180)
 					(length 2.54)
 					(name "Y2"
 						(effects
@@ -3349,7 +3360,7 @@
 					)
 				)
 				(pin output line
-					(at 11.43 1.27 180)
+					(at 10.16 2.54 180)
 					(length 2.54)
 					(name "Y1"
 						(effects
@@ -7512,8 +7523,78 @@
 			)
 		)
 	)
+	(wire
+		(pts
+			(xy 210.82 154.94) (xy 213.36 154.94)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "197b8fec-f4df-4ad4-9c08-e1ec9dc8f3eb")
+	)
+	(wire
+		(pts
+			(xy 87.63 146.05) (xy 88.9 146.05)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "44a42836-20df-49b2-aabc-e762aec0347f")
+	)
+	(wire
+		(pts
+			(xy 99.06 157.48) (xy 99.06 156.21)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "bd97fe6b-fd09-474e-9c69-ef92b348e7a1")
+	)
+	(wire
+		(pts
+			(xy 87.63 148.59) (xy 88.9 148.59)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e8afdb4a-cf22-43af-aae9-991cc7366d2f")
+	)
+	(wire
+		(pts
+			(xy 110.49 148.59) (xy 109.22 148.59)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3c671991-da35-4e28-b68f-a9d5940b7a6f")
+	)
+	(wire
+		(pts
+			(xy 99.06 137.16) (xy 99.06 138.43)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "554e493c-492b-40d7-816d-64b6aa4ac186")
+	)
+	(wire
+		(pts
+			(xy 110.49 146.05) (xy 109.22 146.05)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "0271465d-bb96-4061-bbf3-b28ef48c5e60")
+	)
 	(symbol
-		(lib_id "YV-library:RES10K0M-00")
+		(lib_id "YV-library:RES10K0M-01")
 		(at 43.18 71.12 0)
 		(unit 1)
 		(body_style 1)
@@ -7556,7 +7637,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4c0b79e38e6d4c45bfe38306d8d17eec.pdf?productCode=C491106"
 			(at 43.18 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -7567,7 +7648,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 10kΩ, 50V, 62.5mW, Thin Film, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 10kΩ, 0402, 62.5mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 			(at 43.18 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -7616,7 +7697,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-OPA1612AxD")
+		(lib_id "YV-library:IC-000-009")
 		(at 237.49 147.32 0)
 		(unit 3)
 		(body_style 1)
@@ -7637,7 +7718,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "OPA1612A"
+		(property "Value" "OPA1612AIDRGR"
 			(at 236.22 148.5899 0)
 			(hide yes)
 			(show_name no)
@@ -7671,7 +7752,7 @@
 				)
 			)
 		)
-		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
+		(property "Description" "IC, Op Amp, Dual, Audio, Bipolar-Input, SoundPlus, WSON-8-EP (3x3)"
 			(at 237.49 147.32 0)
 			(hide yes)
 			(show_name no)
@@ -7782,7 +7863,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 243.84 138.43 0)
 			(hide yes)
 			(show_name no)
@@ -7793,7 +7874,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 243.84 138.43 0)
 			(hide yes)
 			(show_name no)
@@ -8175,7 +8256,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4eca2bb4b507f1633db47e922d632b95.pdf?productCode=C5182456"
 			(at 194.31 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -8186,7 +8267,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap C0G, 560pF, 50V, ±1%, 0402"
+		(property "Description" "CAP, 560pF, 0402, C0G, 50V, ±1%"
 			(at 194.31 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -8290,7 +8371,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:RES10K0M-00")
+		(lib_id "YV-library:RES10K0M-01")
 		(at 35.56 139.7 0)
 		(unit 1)
 		(body_style 1)
@@ -8333,7 +8414,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4c0b79e38e6d4c45bfe38306d8d17eec.pdf?productCode=C491106"
 			(at 35.56 139.7 0)
 			(hide yes)
 			(show_name no)
@@ -8344,7 +8425,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 10kΩ, 50V, 62.5mW, Thin Film, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 10kΩ, 0402, 62.5mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 			(at 35.56 139.7 0)
 			(hide yes)
 			(show_name no)
@@ -8425,7 +8506,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric_Pad0.74x0.62mm_HandSolder"
 			(at 121.6152 53.34 0)
 			(hide yes)
 			(show_name no)
@@ -8436,7 +8517,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/65bc266350d348ca20afaa6e412e395a.pdf?productCode=C15525"
 			(at 120.65 49.53 0)
 			(hide yes)
 			(show_name no)
@@ -8447,7 +8528,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X5R, 10uF, 6.3V, ±20%, 0402"
+		(property "Description" "CAP, 10uF, 0402, X5R, 6.3V, ±20%"
 			(at 120.65 49.53 0)
 			(hide yes)
 			(show_name no)
@@ -8630,7 +8711,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-OPA1622")
+		(lib_id "YV-library:IC-000-010")
 		(at 210.82 43.18 0)
 		(mirror x)
 		(unit 1)
@@ -8651,7 +8732,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA1622"
+		(property "Value" "OPA1622IDRCR"
 			(at 214.63 46.99 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8684,7 +8765,7 @@
 				)
 			)
 		)
-		(property "Description" "IC, High-Fidelity, Bipolar-Input, Audio Operational Amplifier, VSON-10"
+		(property "Description" "IC, Op Amp, Dual, Audio, Bipolar-Input, Headphone driver, Enable, VSON-10-EP (3x3)"
 			(at 210.82 43.18 0)
 			(hide yes)
 			(show_name no)
@@ -8856,7 +8937,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/46d7760c582640714d605308a25a220a.pdf?productCode=C852613"
 			(at 181.61 88.9 0)
 			(hide yes)
 			(show_name no)
@@ -8867,7 +8948,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 1.58kΩ, 50V, 63mW, Thin Film Resistor, ±0.1%, ±25ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 1.58kΩ, 0402, 63mW, ±0.1%, Thin Film, 50V, ±25ppm/℃, -55℃~+155℃"
 			(at 181.61 88.9 0)
 			(hide yes)
 			(show_name no)
@@ -9161,7 +9242,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric_Pad0.74x0.62mm_HandSolder"
 			(at 116.5352 53.34 0)
 			(hide yes)
 			(show_name no)
@@ -9172,7 +9253,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/65bc266350d348ca20afaa6e412e395a.pdf?productCode=C15525"
 			(at 115.57 49.53 0)
 			(hide yes)
 			(show_name no)
@@ -9183,7 +9264,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X5R, 10uF, 6.3V, ±20%, 0402"
+		(property "Description" "CAP, 10uF, 0402, X5R, 6.3V, ±20%"
 			(at 115.57 49.53 0)
 			(hide yes)
 			(show_name no)
@@ -9328,7 +9409,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/46d7760c582640714d605308a25a220a.pdf?productCode=C852613"
 			(at 181.61 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -9339,7 +9420,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 1.58kΩ, 50V, 63mW, Thin Film Resistor, ±0.1%, ±25ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 1.58kΩ, 0402, 63mW, ±0.1%, Thin Film, 50V, ±25ppm/℃, -55℃~+155℃"
 			(at 181.61 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -9680,7 +9761,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-OPA1612AxD")
+		(lib_id "YV-library:IC-000-009")
 		(at 161.29 107.95 0)
 		(unit 1)
 		(body_style 1)
@@ -9700,7 +9781,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA1612A"
+		(property "Value" "OPA1612AIDRGR"
 			(at 166.624 103.886 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9732,7 +9813,7 @@
 				)
 			)
 		)
-		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
+		(property "Description" "IC, Op Amp, Dual, Audio, Bipolar-Input, SoundPlus, WSON-8-EP (3x3)"
 			(at 161.29 107.95 0)
 			(hide yes)
 			(show_name no)
@@ -9802,7 +9883,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-OPA1622")
+		(lib_id "YV-library:IC-000-010")
 		(at 210.82 100.33 0)
 		(mirror x)
 		(unit 2)
@@ -9823,7 +9904,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA1622"
+		(property "Value" "OPA1622IDRCR"
 			(at 214.63 104.14 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9856,7 +9937,7 @@
 				)
 			)
 		)
-		(property "Description" "IC, High-Fidelity, Bipolar-Input, Audio Operational Amplifier, VSON-10"
+		(property "Description" "IC, Op Amp, Dual, Audio, Bipolar-Input, Headphone driver, Enable, VSON-10-EP (3x3)"
 			(at 210.82 100.33 0)
 			(hide yes)
 			(show_name no)
@@ -10264,7 +10345,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/d201eeba51d37102ca19729cce19e312.pdf?productCode=C2177105"
 			(at 161.29 16.51 0)
 			(hide yes)
 			(show_name no)
@@ -10275,7 +10356,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap C0G, 330pF, 50V, ±1%, 0402"
+		(property "Description" "CAP, 330pF, 0402, C0G, 50V, ±1%"
 			(at 161.29 16.51 0)
 			(hide yes)
 			(show_name no)
@@ -10500,7 +10581,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/d201eeba51d37102ca19729cce19e312.pdf?productCode=C2177105"
 			(at 161.29 73.66 0)
 			(hide yes)
 			(show_name no)
@@ -10511,7 +10592,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap C0G, 330pF, 50V, ±1%, 0402"
+		(property "Description" "CAP, 330pF, 0402, C0G, 50V, ±1%"
 			(at 161.29 73.66 0)
 			(hide yes)
 			(show_name no)
@@ -10656,7 +10737,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 96.52 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -10667,7 +10748,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 96.52 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -10850,7 +10931,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-OPA1612AxD")
+		(lib_id "YV-library:IC-000-009")
 		(at 261.62 147.32 0)
 		(unit 3)
 		(body_style 1)
@@ -10871,7 +10952,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "OPA1612A"
+		(property "Value" "OPA1612AIDRGR"
 			(at 260.35 148.5899 0)
 			(hide yes)
 			(show_name no)
@@ -10905,7 +10986,7 @@
 				)
 			)
 		)
-		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
+		(property "Description" "IC, Op Amp, Dual, Audio, Bipolar-Input, SoundPlus, WSON-8-EP (3x3)"
 			(at 261.62 147.32 0)
 			(hide yes)
 			(show_name no)
@@ -11016,7 +11097,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/10b101aabc31b8d52f24ab595abb1b9f.pdf?productCode=C2906868"
 			(at 71.12 146.05 0)
 			(hide yes)
 			(show_name no)
@@ -11027,7 +11108,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 33Ω, 50V, 62.5mW, Thick Film, ±1%, ±100ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 33Ω, 0402, 62.5mW, ±1%, Thick Film, 50V, ±100ppm/℃, -55℃~+155℃"
 			(at 71.12 146.05 0)
 			(hide yes)
 			(show_name no)
@@ -11131,7 +11212,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-OPA1612AxD")
+		(lib_id "YV-library:IC-000-009")
 		(at 161.29 88.9 0)
 		(mirror x)
 		(unit 2)
@@ -11152,7 +11233,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA1612A"
+		(property "Value" "OPA1612AIDRGR"
 			(at 166.624 85.344 0)
 			(hide yes)
 			(show_name no)
@@ -11185,7 +11266,7 @@
 				)
 			)
 		)
-		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
+		(property "Description" "IC, Op Amp, Dual, Audio, Bipolar-Input, SoundPlus, WSON-8-EP (3x3)"
 			(at 161.29 88.9 0)
 			(hide yes)
 			(show_name no)
@@ -11276,7 +11357,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "560R"
+		(property "Value" "560Ω"
 			(at 214.122 33.02 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11298,7 +11379,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/5ebd40053f827e77f3f1c7d7a49852c6.pdf?productCode=C28566372"
 			(at 212.09 33.02 0)
 			(hide yes)
 			(show_name no)
@@ -11309,7 +11390,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 560Ω, 50V, 62mW, Thin Film Resistor, ±0.1%, ±25ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 560Ω, 0402, 62mW, ±0.1%, Thin Film, 50V, ±25ppm/℃, -55℃~+155℃"
 			(at 212.09 33.02 0)
 			(hide yes)
 			(show_name no)
@@ -11532,7 +11613,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 219.71 138.43 0)
 			(hide yes)
 			(show_name no)
@@ -11543,7 +11624,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 219.71 138.43 0)
 			(hide yes)
 			(show_name no)
@@ -11688,7 +11769,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/9f8ff91af91e357a83f75738079fb1a2.pdf?productCode=C509028"
 			(at 161.29 21.59 0)
 			(hide yes)
 			(show_name no)
@@ -11699,7 +11780,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 1kΩ, 50V, 63mW, Thin Film Resistor, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 1kΩ, 0402, 63mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 			(at 161.29 21.59 0)
 			(hide yes)
 			(show_name no)
@@ -11844,7 +11925,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/10b101aabc31b8d52f24ab595abb1b9f.pdf?productCode=C2906868"
 			(at 71.12 181.61 0)
 			(hide yes)
 			(show_name no)
@@ -11855,7 +11936,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 33Ω, 50V, 62.5mW, Thick Film, ±1%, ±100ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 33Ω, 0402, 62.5mW, ±1%, Thick Film, 50V, ±100ppm/℃, -55℃~+155℃"
 			(at 71.12 181.61 0)
 			(hide yes)
 			(show_name no)
@@ -12001,7 +12082,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 91.44 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -12012,7 +12093,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 91.44 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -12116,7 +12197,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-OPA1612AxD")
+		(lib_id "YV-library:IC-000-009")
 		(at 161.29 50.8 0)
 		(unit 1)
 		(body_style 1)
@@ -12136,7 +12217,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA1612A"
+		(property "Value" "OPA1612AIDRGR"
 			(at 166.624 46.736 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12168,7 +12249,7 @@
 				)
 			)
 		)
-		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
+		(property "Description" "IC, Op Amp, Dual, Audio, Bipolar-Input, SoundPlus, WSON-8-EP (3x3)"
 			(at 161.29 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -12280,7 +12361,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/d201eeba51d37102ca19729cce19e312.pdf?productCode=C2177105"
 			(at 161.29 123.19 0)
 			(hide yes)
 			(show_name no)
@@ -12291,7 +12372,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap C0G, 330pF, 50V, ±1%, 0402"
+		(property "Description" "CAP, 330pF, 0402, C0G, 50V, ±1%"
 			(at 161.29 123.19 0)
 			(hide yes)
 			(show_name no)
@@ -12427,7 +12508,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric_Pad0.74x0.62mm_HandSolder"
 			(at 106.3752 53.34 0)
 			(hide yes)
 			(show_name no)
@@ -12438,7 +12519,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/65bc266350d348ca20afaa6e412e395a.pdf?productCode=C15525"
 			(at 105.41 49.53 0)
 			(hide yes)
 			(show_name no)
@@ -12449,7 +12530,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X5R, 10uF, 6.3V, ±20%, 0402"
+		(property "Description" "CAP, 10uF, 0402, X5R, 6.3V, ±20%"
 			(at 105.41 49.53 0)
 			(hide yes)
 			(show_name no)
@@ -12553,7 +12634,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:Conn-AudioJack")
+		(lib_id "YV-library:CON-000-011")
 		(at 265.43 72.39 180)
 		(unit 1)
 		(body_style 1)
@@ -12573,7 +12654,7 @@
 				)
 			)
 		)
-		(property "Value" "Conn-AudioJack"
+		(property "Value" "PJ-320D"
 			(at 271.018 77.216 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12594,7 +12675,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/50aca6c1750ca25d6422baa81dc852bf.pdf?productCode=C431535"
 			(at 265.43 72.39 0)
 			(hide yes)
 			(show_name no)
@@ -12605,7 +12686,7 @@
 				)
 			)
 		)
-		(property "Description" "Audio Jack, 4 Poles (TRRS), 12V 1A 3.5mm Headphone Jack Copper Gold, -30℃~+70℃"
+		(property "Description" "CON, Audio Jack, 3.5mm, 4 Poles (TRRS), Right Angle, 12V, 1A, -30℃~+70℃"
 			(at 265.43 72.39 0)
 			(hide yes)
 			(show_name no)
@@ -12736,7 +12817,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "560R"
+		(property "Value" "560Ω"
 			(at 189.23 117.602 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12758,7 +12839,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/5ebd40053f827e77f3f1c7d7a49852c6.pdf?productCode=C28566372"
 			(at 189.23 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -12769,7 +12850,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 560Ω, 50V, 62mW, Thin Film Resistor, ±0.1%, ±25ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 560Ω, 0402, 62mW, ±0.1%, Thin Film, 50V, ±25ppm/℃, -55℃~+155℃"
 			(at 189.23 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -12914,7 +12995,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/9f8ff91af91e357a83f75738079fb1a2.pdf?productCode=C509028"
 			(at 161.29 78.74 0)
 			(hide yes)
 			(show_name no)
@@ -12925,7 +13006,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 1kΩ, 50V, 63mW, Thin Film Resistor, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 1kΩ, 0402, 63mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 			(at 161.29 78.74 0)
 			(hide yes)
 			(show_name no)
@@ -13070,7 +13151,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/46d7760c582640714d605308a25a220a.pdf?productCode=C852613"
 			(at 181.61 107.95 0)
 			(hide yes)
 			(show_name no)
@@ -13081,7 +13162,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 1.58kΩ, 50V, 63mW, Thin Film Resistor, ±0.1%, ±25ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 1.58kΩ, 0402, 63mW, ±0.1%, Thin Film, 50V, ±25ppm/℃, -55℃~+155℃"
 			(at 181.61 107.95 0)
 			(hide yes)
 			(show_name no)
@@ -13697,7 +13778,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 267.97 156.21 0)
 			(hide yes)
 			(show_name no)
@@ -13708,7 +13789,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 267.97 156.21 0)
 			(hide yes)
 			(show_name no)
@@ -13853,7 +13934,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 60.96 171.45 0)
 			(hide yes)
 			(show_name no)
@@ -13864,7 +13945,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 60.96 171.45 0)
 			(hide yes)
 			(show_name no)
@@ -14010,7 +14091,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 64.77 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -14021,7 +14102,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 64.77 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -14247,7 +14328,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4eca2bb4b507f1633db47e922d632b95.pdf?productCode=C5182456"
 			(at 212.09 27.94 0)
 			(hide yes)
 			(show_name no)
@@ -14258,7 +14339,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap C0G, 560pF, 50V, ±1%, 0402"
+		(property "Description" "CAP, 560pF, 0402, C0G, 50V, ±1%"
 			(at 212.09 27.94 0)
 			(hide yes)
 			(show_name no)
@@ -14383,7 +14464,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "560R"
+		(property "Value" "560Ω"
 			(at 214.122 90.17 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14405,7 +14486,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/5ebd40053f827e77f3f1c7d7a49852c6.pdf?productCode=C28566372"
 			(at 212.09 90.17 0)
 			(hide yes)
 			(show_name no)
@@ -14416,7 +14497,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 560Ω, 50V, 62mW, Thin Film Resistor, ±0.1%, ±25ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 560Ω, 0402, 62mW, ±0.1%, Thin Film, 50V, ±25ppm/℃, -55℃~+155℃"
 			(at 212.09 90.17 0)
 			(hide yes)
 			(show_name no)
@@ -14520,8 +14601,8 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:SN74LV1T34DBV")
-		(at 99.06 147.32 0)
+		(lib_id "YV-library:IC-000-012")
+		(at 99.06 148.59 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -14541,7 +14622,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "SN74LVC2G34"
+		(property "Value" "SN74LVC2G34DBVR(UMW)"
 			(at 101.346 156.464 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14563,7 +14644,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/sn74lvc2g34.pdf"
 			(at 126.746 159.258 0)
 			(hide yes)
 			(show_name no)
@@ -14574,7 +14655,7 @@
 				)
 			)
 		)
-		(property "Description" "IC, 2x Buffers, Vin 1.65V~5.5V, 10uA, Iout 24mA, 6.6ns@5V, 50pF, 74LVC Push-pull, SOT23-6, -40℃~+85℃"
+		(property "Description" "IC, Buffer, Dual, 74LVC, 1.65V~5.5V, 24mA, Push-pull, SOT-23-6, -40℃~+85℃"
 			(at 141.732 164.084 0)
 			(hide yes)
 			(show_name no)
@@ -14789,7 +14870,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "560R"
+		(property "Value" "560Ω"
 			(at 189.23 60.452 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14811,7 +14892,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/5ebd40053f827e77f3f1c7d7a49852c6.pdf?productCode=C28566372"
 			(at 189.23 58.42 0)
 			(hide yes)
 			(show_name no)
@@ -14822,7 +14903,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 560Ω, 50V, 62mW, Thin Film Resistor, ±0.1%, ±25ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 560Ω, 0402, 62mW, ±0.1%, Thin Film, 50V, ±25ppm/℃, -55℃~+155℃"
 			(at 189.23 58.42 0)
 			(hide yes)
 			(show_name no)
@@ -15125,7 +15206,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/46d7760c582640714d605308a25a220a.pdf?productCode=C852613"
 			(at 181.61 31.75 0)
 			(hide yes)
 			(show_name no)
@@ -15136,7 +15217,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 1.58kΩ, 50V, 63mW, Thin Film Resistor, ±0.1%, ±25ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 1.58kΩ, 0402, 63mW, ±0.1%, Thin Film, 50V, ±25ppm/℃, -55℃~+155℃"
 			(at 181.61 31.75 0)
 			(hide yes)
 			(show_name no)
@@ -15479,7 +15560,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:RES10K0M-00")
+		(lib_id "YV-library:RES10K0M-01")
 		(at 43.18 91.44 0)
 		(unit 1)
 		(body_style 1)
@@ -15522,7 +15603,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4c0b79e38e6d4c45bfe38306d8d17eec.pdf?productCode=C491106"
 			(at 43.18 91.44 0)
 			(hide yes)
 			(show_name no)
@@ -15533,7 +15614,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 10kΩ, 50V, 62.5mW, Thin Film, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 10kΩ, 0402, 62.5mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 			(at 43.18 91.44 0)
 			(hide yes)
 			(show_name no)
@@ -15582,7 +15663,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:RES10K0M-00")
+		(lib_id "YV-library:RES10K0M-01")
 		(at 35.56 187.96 0)
 		(unit 1)
 		(body_style 1)
@@ -15625,7 +15706,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4c0b79e38e6d4c45bfe38306d8d17eec.pdf?productCode=C491106"
 			(at 35.56 187.96 0)
 			(hide yes)
 			(show_name no)
@@ -15636,7 +15717,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 10kΩ, 50V, 62.5mW, Thin Film, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 10kΩ, 0402, 62.5mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 			(at 35.56 187.96 0)
 			(hide yes)
 			(show_name no)
@@ -15726,7 +15807,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/9f8ff91af91e357a83f75738079fb1a2.pdf?productCode=C509028"
 			(at 161.29 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -15737,7 +15818,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 1kΩ, 50V, 63mW, Thin Film Resistor, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 1kΩ, 0402, 63mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 			(at 161.29 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -16197,7 +16278,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/10b101aabc31b8d52f24ab595abb1b9f.pdf?productCode=C2906868"
 			(at 119.38 146.05 0)
 			(hide yes)
 			(show_name no)
@@ -16208,7 +16289,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 33Ω, 50V, 62.5mW, Thick Film, ±1%, ±100ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 33Ω, 0402, 62.5mW, ±1%, Thick Film, 50V, ±100ppm/℃, -55℃~+155℃"
 			(at 119.38 146.05 0)
 			(hide yes)
 			(show_name no)
@@ -16312,7 +16393,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:RES10K0M-00")
+		(lib_id "YV-library:RES10K0M-01")
 		(at 101.6 91.44 0)
 		(unit 1)
 		(body_style 1)
@@ -16355,7 +16436,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4c0b79e38e6d4c45bfe38306d8d17eec.pdf?productCode=C491106"
 			(at 101.6 91.44 0)
 			(hide yes)
 			(show_name no)
@@ -16366,7 +16447,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 10kΩ, 50V, 62.5mW, Thin Film, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 10kΩ, 0402, 62.5mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 			(at 101.6 91.44 0)
 			(hide yes)
 			(show_name no)
@@ -16458,7 +16539,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4eca2bb4b507f1633db47e922d632b95.pdf?productCode=C5182456"
 			(at 194.31 58.42 0)
 			(hide yes)
 			(show_name no)
@@ -16469,7 +16550,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap C0G, 560pF, 50V, ±1%, 0402"
+		(property "Description" "CAP, 560pF, 0402, C0G, 50V, ±1%"
 			(at 194.31 58.42 0)
 			(hide yes)
 			(show_name no)
@@ -16573,7 +16654,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:RES10K0M-00")
+		(lib_id "YV-library:RES10K0M-01")
 		(at 210.82 58.42 180)
 		(unit 1)
 		(body_style 1)
@@ -16616,7 +16697,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4c0b79e38e6d4c45bfe38306d8d17eec.pdf?productCode=C491106"
 			(at 210.82 58.42 0)
 			(hide yes)
 			(show_name no)
@@ -16627,7 +16708,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 10kΩ, 50V, 62.5mW, Thin Film, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 10kΩ, 0402, 62.5mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 			(at 210.82 58.42 0)
 			(hide yes)
 			(show_name no)
@@ -16879,7 +16960,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 243.84 156.21 0)
 			(hide yes)
 			(show_name no)
@@ -16890,7 +16971,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 243.84 156.21 0)
 			(hide yes)
 			(show_name no)
@@ -17026,7 +17107,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+		(property "Footprint" "Capacitor_SMD:C_0402_1005Metric_Pad0.74x0.62mm_HandSolder"
 			(at 111.4552 53.34 0)
 			(hide yes)
 			(show_name no)
@@ -17037,7 +17118,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/65bc266350d348ca20afaa6e412e395a.pdf?productCode=C15525"
 			(at 110.49 49.53 0)
 			(hide yes)
 			(show_name no)
@@ -17048,7 +17129,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X5R, 10uF, 6.3V, ±20%, 0402"
+		(property "Description" "CAP, 10uF, 0402, X5R, 6.3V, ±20%"
 			(at 110.49 49.53 0)
 			(hide yes)
 			(show_name no)
@@ -17152,7 +17233,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-OPA1622")
+		(lib_id "YV-library:IC-000-010")
 		(at 208.28 147.32 0)
 		(mirror y)
 		(unit 3)
@@ -17174,7 +17255,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "OPA1622"
+		(property "Value" "OPA1622IDRCR"
 			(at 206.756 146.558 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -17207,7 +17288,7 @@
 				)
 			)
 		)
-		(property "Description" "IC, High-Fidelity, Bipolar-Input, Audio Operational Amplifier, VSON-10"
+		(property "Description" "IC, Op Amp, Dual, Audio, Bipolar-Input, Headphone driver, Enable, VSON-10-EP (3x3)"
 			(at 208.28 147.32 0)
 			(hide yes)
 			(show_name no)
@@ -17535,7 +17616,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 267.97 138.43 0)
 			(hide yes)
 			(show_name no)
@@ -17546,7 +17627,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 267.97 138.43 0)
 			(hide yes)
 			(show_name no)
@@ -17691,7 +17772,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 111.76 133.35 0)
 			(hide yes)
 			(show_name no)
@@ -17702,7 +17783,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 111.76 133.35 0)
 			(hide yes)
 			(show_name no)
@@ -17925,7 +18006,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 86.36 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -17936,7 +18017,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 86.36 39.37 0)
 			(hide yes)
 			(show_name no)
@@ -18081,7 +18162,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 60.96 133.35 0)
 			(hide yes)
 			(show_name no)
@@ -18092,7 +18173,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 60.96 133.35 0)
 			(hide yes)
 			(show_name no)
@@ -18353,7 +18434,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-PCM1794A")
+		(lib_id "YV-library:IC-000-011")
 		(at 76.2 71.12 0)
 		(unit 1)
 		(body_style 1)
@@ -18374,7 +18455,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "IC-PCM1794A"
+		(property "Value" "PCM1794ADBR"
 			(at 85.598 90.424 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -18407,7 +18488,7 @@
 				)
 			)
 		)
-		(property "Description" "IC, 24-Bit, 192-kHz Sampling, Advanced Segment, Audio Stereo Digital-to-Analog Converter, HW Control, SSOP-28"
+		(property "Description" "IC, DAC, Audio, Stereo, 24 bits, 192kHz, Advanced Segment, Current output, Hardware control, SSOP-28"
 			(at 76.2 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -18666,7 +18747,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-OPA1612AxD")
+		(lib_id "YV-library:IC-000-009")
 		(at 161.29 31.75 0)
 		(mirror x)
 		(unit 2)
@@ -18687,7 +18768,7 @@
 				)
 			)
 		)
-		(property "Value" "OPA1612A"
+		(property "Value" "OPA1612AIDRGR"
 			(at 166.624 28.194 0)
 			(hide yes)
 			(show_name no)
@@ -18720,7 +18801,7 @@
 				)
 			)
 		)
-		(property "Description" "IC, Dual SoundPlus High Performance, Bipolar-Input Audio Operational Amplifiers, SON-8-EP(3x3)"
+		(property "Description" "IC, Op Amp, Dual, Audio, Bipolar-Input, SoundPlus, WSON-8-EP (3x3)"
 			(at 161.29 31.75 0)
 			(hide yes)
 			(show_name no)
@@ -18833,7 +18914,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/4eca2bb4b507f1633db47e922d632b95.pdf?productCode=C5182456"
 			(at 212.09 85.09 0)
 			(hide yes)
 			(show_name no)
@@ -18844,7 +18925,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap C0G, 560pF, 50V, ±1%, 0402"
+		(property "Description" "CAP, 560pF, 0402, C0G, 50V, ±1%"
 			(at 212.09 85.09 0)
 			(hide yes)
 			(show_name no)
@@ -18989,7 +19070,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/9f8ff91af91e357a83f75738079fb1a2.pdf?productCode=C509028"
 			(at 161.29 118.11 0)
 			(hide yes)
 			(show_name no)
@@ -19000,7 +19081,7 @@
 				)
 			)
 		)
-		(property "Description" "Res, 1kΩ, 50V, 63mW, Thin Film Resistor, ±0.1%, ±10ppm/℃, 0402, -55℃~+155℃"
+		(property "Description" "RES, 1kΩ, 0402, 63mW, ±0.1%, Thin Film, 50V, ±10ppm/℃, -55℃~+155℃"
 			(at 161.29 118.11 0)
 			(hide yes)
 			(show_name no)
@@ -19381,7 +19462,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/d201eeba51d37102ca19729cce19e312.pdf?productCode=C2177105"
 			(at 161.29 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -19392,7 +19473,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap C0G, 330pF, 50V, ±1%, 0402"
+		(property "Description" "CAP, 330pF, 0402, C0G, 50V, ±1%"
 			(at 161.29 66.04 0)
 			(hide yes)
 			(show_name no)
@@ -19537,7 +19618,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/71a9f8eccc4da164324d4a716182c5e3.pdf?productCode=C915854"
 			(at 219.71 156.21 0)
 			(hide yes)
 			(show_name no)
@@ -19548,7 +19629,7 @@
 				)
 			)
 		)
-		(property "Description" "Cap X7R, 220nF, 25V, ±10%, 0402"
+		(property "Description" "CAP, 220nF, 0402, X7R, 25V, ±10%"
 			(at 219.71 156.21 0)
 			(hide yes)
 			(show_name no)
