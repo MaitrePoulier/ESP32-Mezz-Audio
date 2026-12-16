@@ -970,7 +970,7 @@
 			)
 			(embedded_fonts no)
 		)
-(symbol "YV-library:IC-000-009"
+(symbol "YV-library:IC-000-011"
 			(pin_names
 				(offset 0.127)
 			)
@@ -1088,7 +1088,7 @@
 					)
 				)
 			)
-			(symbol "IC-000-009_1_1"
+			(symbol "IC-000-011_1_1"
 				(polyline
 					(pts
 						(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)
@@ -1156,7 +1156,7 @@
 					)
 				)
 			)
-			(symbol "IC-000-009_2_1"
+			(symbol "IC-000-011_2_1"
 				(polyline
 					(pts
 						(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)
@@ -1224,7 +1224,7 @@
 					)
 				)
 			)
-			(symbol "IC-000-009_3_1"
+			(symbol "IC-000-011_3_1"
 				(pin power_in line
 					(at -2.54 -7.62 90)
 					(length 2.54)
@@ -1282,7 +1282,7 @@
 			)
 			(embedded_fonts no)
 		)
-(symbol "YV-library:IC-000-010"
+(symbol "YV-library:IC-000-012"
 			(pin_names
 				(offset 0.127)
 			)
@@ -1400,7 +1400,7 @@
 					)
 				)
 			)
-			(symbol "IC-000-010_1_1"
+			(symbol "IC-000-012_1_1"
 				(polyline
 					(pts
 						(xy 0 5.08) (xy 0 2.54)
@@ -1498,7 +1498,7 @@
 					)
 				)
 			)
-			(symbol "IC-000-010_2_1"
+			(symbol "IC-000-012_2_1"
 				(polyline
 					(pts
 						(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08) (xy -5.08 5.08)
@@ -1566,7 +1566,7 @@
 					)
 				)
 			)
-			(symbol "IC-000-010_3_1"
+			(symbol "IC-000-012_3_1"
 				(pin power_in line
 					(at -2.54 7.62 270)
 					(length 2.54)
@@ -1642,7 +1642,7 @@
 			)
 			(embedded_fonts no)
 		)
-(symbol "YV-library:IC-000-011"
+(symbol "YV-library:IC-000-013"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -1745,7 +1745,7 @@
 					)
 				)
 			)
-			(symbol "IC-000-011_0_1"
+			(symbol "IC-000-013_0_1"
 				(rectangle
 					(start -15.24 17.78)
 					(end 15.24 -17.78)
@@ -1758,7 +1758,7 @@
 					)
 				)
 			)
-			(symbol "IC-000-011_1_1"
+			(symbol "IC-000-013_1_1"
 				(pin input line
 					(at -17.78 2.54 0)
 					(length 2.54)
@@ -3078,7 +3078,7 @@
 			)
 			(embedded_fonts no)
 		)
-(symbol "YV-library:IC-000-012"
+(symbol "YV-library:IC-000-014"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -3183,7 +3183,7 @@
 					)
 				)
 			)
-			(symbol "IC-000-012_0_1"
+			(symbol "IC-000-014_0_1"
 				(rectangle
 					(start -7.62 7.62)
 					(end 7.62 -5.08)
@@ -3244,7 +3244,7 @@
 					)
 				)
 			)
-			(symbol "IC-000-012_1_1"
+			(symbol "IC-000-014_1_1"
 				(polyline
 					(pts
 						(xy -0.762 1.778) (xy -0.762 3.302) (xy 1.016 2.54) (xy -0.762 1.778)
@@ -7697,7 +7697,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-000-009")
+		(lib_id "YV-library:IC-000-011")
 		(at 237.49 147.32 0)
 		(unit 3)
 		(body_style 1)
@@ -8711,7 +8711,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-000-010")
+		(lib_id "YV-library:IC-000-012")
 		(at 210.82 43.18 0)
 		(mirror x)
 		(unit 1)
@@ -9761,7 +9761,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-000-009")
+		(lib_id "YV-library:IC-000-011")
 		(at 161.29 107.95 0)
 		(unit 1)
 		(body_style 1)
@@ -9883,7 +9883,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-000-010")
+		(lib_id "YV-library:IC-000-012")
 		(at 210.82 100.33 0)
 		(mirror x)
 		(unit 2)
@@ -10931,7 +10931,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-000-009")
+		(lib_id "YV-library:IC-000-011")
 		(at 261.62 147.32 0)
 		(unit 3)
 		(body_style 1)
@@ -11212,7 +11212,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-000-009")
+		(lib_id "YV-library:IC-000-011")
 		(at 161.29 88.9 0)
 		(mirror x)
 		(unit 2)
@@ -12197,7 +12197,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-000-009")
+		(lib_id "YV-library:IC-000-011")
 		(at 161.29 50.8 0)
 		(unit 1)
 		(body_style 1)
@@ -14601,7 +14601,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-000-012")
+		(lib_id "YV-library:IC-000-014")
 		(at 99.06 148.59 0)
 		(unit 1)
 		(body_style 1)
@@ -17233,7 +17233,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-000-010")
+		(lib_id "YV-library:IC-000-012")
 		(at 208.28 147.32 0)
 		(mirror y)
 		(unit 3)
@@ -18434,7 +18434,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-000-011")
+		(lib_id "YV-library:IC-000-013")
 		(at 76.2 71.12 0)
 		(unit 1)
 		(body_style 1)
@@ -18747,7 +18747,7 @@
 		)
 	)
 	(symbol
-		(lib_id "YV-library:IC-000-009")
+		(lib_id "YV-library:IC-000-011")
 		(at 161.29 31.75 0)
 		(mirror x)
 		(unit 2)
