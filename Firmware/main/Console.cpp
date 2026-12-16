@@ -894,6 +894,13 @@ static int audio_status(int argc, char **argv) {
     return 0;
 }
 
+static int audio_capture(int argc, char **argv) {
+    const long n = argc > 1 ? strtol(argv[1], nullptr, 10) : 9600;
+    if (n < 1 || n > 65536) return USAGE_ERROR;
+    AudioOut_capture((uint32_t)n);
+    return 0;
+}
+
 static int audio_tone(int argc, char **argv) {
     if (!AudioOut_isRunning()) {
         printf("Sortie audio arrêtée ('audio' pour voir pourquoi)\n");
@@ -945,6 +952,8 @@ static const subcmd_t audio_subs[] = {
     {"tone", "[Hz]", 0, 1, &audio_tone,
      "Play a sine on both channels at -12 dBFS instead of the stream (20 to 20000 Hz, default 1000)."},
     {"stop", "", 0, 0, &audio_stop, "Stop the test tone."},
+    {"capture", "[frames]", 0, 1, &audio_capture,
+     "Print the next frames sent to the I2S, exact 32-bit values in hex (diagnostic, default 9600, at most 65536)."},
     {"volume", "[%]", 0, 1, &audio_volume, "Show or set the volume, 0 to 100 %."},
     {"drift", "[auto|ppm]", 0, 1, &audio_drift,
      "Drift correction (APLL follows the source clock): auto (default), or a fixed offset in ppm (-300 to 300) "

@@ -53,7 +53,13 @@ static constexpr size_t STREAM_SIZE = 4 * 1024 * 1024;         // 11.9 s at 44.1
 static constexpr size_t STREAM_TRIGGER = 1024;
 static constexpr size_t CHUNK_FRAMES = 512;                    // One I2S write
 static constexpr uint32_t DMA_DESC_NUM = 8;
-static constexpr uint32_t DMA_FRAME_NUM = 256;                 // 8 x 256 frames = 46 ms at 44.1 kHz (16 KB)
+// 240, not 256 (2026-12-15): with 256 frames an SBC packet from the PC (6 frames = 768 samples, every 16 ms) lasted
+// exactly 3 DMA buffers, and about one stream start in six locked into a phase where each packet made a click in
+// the analog output (16 ms period, proportional to the signal, so silent in silence) although the samples sent to
+// the I2S were exact (checked with "audio capture"); it lasted until the next stream start. Measured with a 1 kHz
+// sine from the PC and the webcam mic: 8 bad stream starts in 50 with 256, 0 in 24 with 240. Mechanism not fully
+// understood (packet processing against the DMA descriptor switch is the likely one).
+static constexpr uint32_t DMA_FRAME_NUM = 240;
 static constexpr UBaseType_t TASK_PRIORITY = 15;               // Above LVGL and WiFi: audio must not starve
 static constexpr uint32_t TASK_STACK = 4096;
 static constexpr float TONE_AMPLITUDE = 0.25f;                 // -12 dBFS
@@ -141,6 +147,10 @@ static std::atomic<uint32_t> s_vis_w{0};                        // Samples writt
 
 static int32_t s_in[CHUNK_FRAMES * 2];
 static int32_t s_out[CHUNK_FRAMES * 2];
+
+// Diagnostic capture (console "audio capture"): the next frames sent to the I2S, both channels, exact 32-bit values
+static int32_t *s_cap = nullptr;
+static std::atomic<uint32_t> s_cap_want{0}, s_cap_have{0};
 static int32_t s_conv[256 * 2];                                 // AudioOut_write: 16 -> 32 bits (one producer at a time)
 
 // MCLK sent to the DAC: as high a multiple as the PCM5122 takes (SCK <= 50 MHz): 512 fs up to 96 kHz
@@ -426,6 +436,13 @@ static void write_i2s(size_t frames)
             s_vis[(w + i) & (VIS_SIZE - 1)] = (int16_t)(((s_out[2 * i] >> 1) + (s_out[2 * i + 1] >> 1)) >> 16);
         }
         s_vis_w = w + (uint32_t)frames;
+    }
+    const uint32_t want = s_cap_want.load();
+    uint32_t have = s_cap_have.load();
+    if (have < want && s_cap != nullptr) {
+        const uint32_t n = (want - have) < frames ? (want - have) : (uint32_t)frames;
+        memcpy(s_cap + 2 * have, s_out, n * 2 * sizeof(int32_t));
+        s_cap_have = have + n;
     }
     const size_t len = frames * 2 * sizeof(int32_t);
     size_t done = 0;
@@ -824,4 +841,25 @@ uint32_t AudioOut_visRead(float *dst, size_t n)
     if (s_vis == nullptr || n > VIS_SIZE) return w;
     for (size_t i = 0; i < n; i++) dst[i] = s_vis[(w - n + i) & (VIS_SIZE - 1)] * (1.0f / 32768.0f);
     return w;
+}
+
+// Console "audio capture": records the next frames written to the I2S (after the volume) and prints them in hex,
+// left then right, 8 hex digits per sample, 8 frames per line, between "CAPTURE <frames>" and "FIN CAPTURE"
+void AudioOut_capture(uint32_t frames)
+{
+    if (frames == 0 || frames > 65536) return;
+    if (s_cap == nullptr) s_cap = (int32_t *)heap_caps_malloc(65536 * 2 * sizeof(int32_t), MALLOC_CAP_SPIRAM);
+    if (s_cap == nullptr) { printf("Pas de mémoire\n"); return; }
+    s_cap_have = 0;
+    s_cap_want = frames;
+    for (int i = 0; i < 400 && s_cap_have.load() < frames; i++) vTaskDelay(pdMS_TO_TICKS(10));
+    const uint32_t n = s_cap_have.load();
+    s_cap_want = 0;
+    printf("CAPTURE %" PRIu32 " %" PRIu32 "\n", n, s_rate);
+    for (uint32_t i = 0; i < n; i += 8) {
+        for (uint32_t j = i; j < i + 8 && j < n; j++) printf("%08" PRIx32 "%08" PRIx32, (uint32_t)s_cap[2 * j], (uint32_t)s_cap[2 * j + 1]);
+        printf("\n");
+        if ((i / 8) % 16 == 15) { fflush(stdout); vTaskDelay(pdMS_TO_TICKS(10)); }   // USB console: no drops
+    }
+    printf("FIN CAPTURE\n");
 }

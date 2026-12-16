@@ -62,6 +62,7 @@ void AudioOut_printStatus(void);                 // Console: DAC, pins, rate, bu
 
 // Drift correction: automatic (follows the buffer level), or a fixed APLL offset in ppm (test, +-300)
 void AudioOut_setDrift(bool automatic, float ppm);
+void AudioOut_capture(uint32_t frames);       // Console: prints the next frames sent to the I2S (diagnostic)
 
 typedef struct {
     bool running;
