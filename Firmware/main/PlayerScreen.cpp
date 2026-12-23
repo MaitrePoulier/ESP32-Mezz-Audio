@@ -6,7 +6,7 @@
 // - Buttons: previous, play / pause, next (AVRCP passthrough to the phone), volume - / + (applied here and notified
 //   to the phone, whose slider follows).
 // - Source in one line (codec, rate, bit rate) and its rating drawn as dots.
-// - Spectrum: 24 bands (log, 40 Hz..16 kHz) of what is sent to the DAC, FFT of 2048 points
+// - Spectrum: 24 bands (log, 20 Hz..20 kHz) of what is sent to the DAC, FFT of 4096 points
 //   (Hann) computed here on core 1, 25 times a second while the screen is shown. The volume is compensated, so that
 //   the bars show the music and not the volume setting. Solid bars only (gradients cost too much to render).
 // Texts every 200 ms and only when they change.
@@ -32,9 +32,9 @@ static constexpr uint32_t SPECTRUM_MS = 40;            // 25 frames a second
 static constexpr uint32_t TEXT_EVERY = 5;              // Texts every 5 spectrum frames (200 ms)
 static constexpr int VOLUME_STEP = 6;                  // AVRCP steps per press (127 = 100 %): about 5 %
 
-static constexpr int FFT_N = 2048;                     // 23 Hz bins at 48 kHz
+static constexpr int FFT_N = 4096;                     // 12 Hz bins at 48 kHz: one bin at least per low band
 static constexpr int BANDS = 24;
-static constexpr float F_LOW = 40.0f, F_HIGH = 16000.0f;
+static constexpr float F_LOW = 20.0f, F_HIGH = 20000.0f;
 static constexpr float DB_MIN = -66.0f;                // Bottom of the bars
 static constexpr float FALL_DB = 2.0f;                 // Per frame: 50 dB/s
 static constexpr float PEAK_FALL_DB = 1.0f;
@@ -301,7 +301,8 @@ static void spectrum_create(lv_obj_t *parent)
     static const struct {
         float f;
         const char *text;
-    } marks[] = {{50, "50"}, {200, "200"}, {1000, "1 k"}, {4000, "4 k"}, {15000, "15 k"}};
+    } marks[] = {{20, "20"}, {50, "50"}, {100, "100"}, {200, "200"}, {500, "500"}, {1000, "1 k"},
+                 {2000, "2 k"}, {5000, "5 k"}, {20000, "20 k"}};
     for (const auto &m : marks) {
         const float pos = logf(m.f / F_LOW) / logf(F_HIGH / F_LOW);   // 0..1 along the bands
         int32_t x = x0 + (int32_t)(pos * BANDS * (s_bar_w + GAP)) - 30;
