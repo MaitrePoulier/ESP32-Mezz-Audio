@@ -464,11 +464,11 @@ static void start(void)
     xTaskNotifyGive(s_video_task);
 }
 
-// Menu: the sub-folders holding the sound tracks, 2 columns of MENU_ROWS, pages beyond
+// Menu: the sub-folders holding the sound tracks, 2 columns scrolled with the finger (ui_list, as the stations)
 struct Track { char name[128]; char title[96]; char info[96]; double offset, speed; };
-static constexpr int MENU_ROWS = 5, MENU_PAGE = 2 * MENU_ROWS, MAX_TRACKS = 60;
+static constexpr int MAX_TRACKS = 60;
 static Track *s_tracks = nullptr;   // PSRAM, allocated once
-static int s_track_count = 0, s_menu_page = 0;
+static int s_track_count = 0;
 
 static void read_sync(Track &t)
 {
@@ -532,40 +532,36 @@ static void menu_back_cb(lv_event_t *)
     lv_screen_load_anim(ui_Setting, LV_SCREEN_LOAD_ANIM_NONE, 0, 0, true);
 }
 
-static void menu_page_cb(lv_event_t *)
-{
-    s_menu_page++;
-    show_menu();
-}
+// A sideways swipe does nothing here (Retour leaves the menu), but must not start the version under the finger
+static void menu_gesture_cb(lv_event_t *) { lv_indev_wait_release(lv_indev_active()); }
 
 static void show_menu(void)
 {
-    const int pages = s_track_count == 0 ? 1 : (s_track_count + MENU_PAGE - 1) / MENU_PAGE;
-    s_menu_page %= pages;
     lv_obj_t *scr = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(scr, lv_color_hex(UI_COLOR_BG), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     lv_obj_set_scrollable(scr, false);
+    lv_obj_add_event_cb(scr, menu_gesture_cb, LV_EVENT_GESTURE, NULL);
     ui_line(scr, &ui_font_Big, UI_COLOR_TEXT, 16, 16, 460);
     lv_label_set_text(lv_obj_get_child(scr, 0), "Bad Apple : quelle version ?");
     lv_obj_t *b = ui_button(scr, 664, 10, 120, 48, 10);
     lv_obj_center(ui_label(b, &ui_font_Medium, UI_COLOR_TEXT, "Retour"));
     lv_obj_add_event_cb(b, menu_back_cb, LV_EVENT_CLICKED, NULL);
-    if (pages > 1) {
-        char text[40];
-        snprintf(text, sizeof(text), "Page %d/%d", s_menu_page + 1, pages);
-        b = ui_button(scr, 536, 10, 120, 48, 10);
-        lv_obj_center(ui_label(b, &ui_font_Medium, UI_COLOR_TEXT, text));
-        lv_obj_add_event_cb(b, menu_page_cb, LV_EVENT_CLICKED, NULL);
-    }
-    for (int k = 0; k < MENU_PAGE; k++) {
-        const int i = s_menu_page * MENU_PAGE + k;
-        if (i >= s_track_count) break;
-        b = ui_button(scr, 16 + (k / MENU_ROWS) * 388, 74 + (k % MENU_ROWS) * 80, 380, 72, 10);
-        lv_label_set_text(ui_line(b, &ui_font_Medium, UI_COLOR_TEXT, 14, 14, 350), s_tracks[i].title);
-        lv_label_set_text(ui_line(b, &ui_font_Small, UI_COLOR_DIM, 14, 40, 350), s_tracks[i].info);
+    static constexpr int32_t TOP = 74, W = (UI_LIST_W - 8) / 2, H = 62, PITCH = H + 6;
+    const int32_t big_h = lv_font_get_line_height(&ui_font_Big);
+    lv_obj_t *list = ui_list(scr, 16, TOP, 480 - TOP);
+    int last = -1;   // Version played last: outlined and in view when the demo comes back here
+    for (int i = 0; i < s_track_count; i++) {
+        b = ui_button(list, (i % 2) * (W + 8), i / 2 * PITCH, W, H, 8);
+        lv_obj_set_style_pad_all(b, 0, LV_PART_MAIN);
+        lv_label_set_text(ui_line(b, &ui_font_Big, UI_COLOR_TEXT, 12, 8, W - 24), s_tracks[i].title);
+        lv_label_set_text(ui_line(b, &ui_font_Medium, UI_COLOR_DIM, 12, 8 + big_h + 2, W - 24), s_tracks[i].info);
         lv_obj_add_event_cb(b, track_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        const char *slash = strrchr(s_track_dir, '/');
+        if (slash != nullptr && strcmp(slash + 1, s_tracks[i].name) == 0) last = i;
+        ui_list_mark(b, last == i);
     }
+    if (last >= 0) ui_list_show(list, last / 2 * PITCH, H);
     if (s_track_count == 0) {
         lv_obj_center(ui_label(scr, &ui_font_Medium, UI_COLOR_WARN,
                                SdCard_isMounted() ? "Aucune version dans le dossier de la démo" : "Pas de carte µSD lisible"));
@@ -579,7 +575,6 @@ void VideoPlayer_menu(const char *dir)
 {
     if (s_phase != PH_IDLE) return;
     strlcpy(s_dir, dir, sizeof(s_dir));
-    s_menu_page = 0;
     load_tracks();
     show_menu();
 }

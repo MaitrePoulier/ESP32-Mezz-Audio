@@ -1,7 +1,7 @@
 #ifndef _UI_WIDGETS_H_
 #define _UI_WIDGETS_H_
 
-// Small pieces shared by the screens built in code (AudioScreen, PlayerScreen). LVGL task only.
+// Small pieces shared by the screens built in code (audio screens, demo menu). LVGL task only.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -26,6 +26,15 @@ lv_obj_t *ui_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, cons
 lv_obj_t *ui_line(lv_obj_t *parent, const lv_font_t *font, uint32_t color, int32_t x, int32_t y, int32_t w); // 1 line, "..."
 lv_obj_t *ui_card(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h);   // Not clickable: swipes pass
 lv_obj_t *ui_button(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, int32_t radius); // Gestures bubble
+
+// List scrolled with the finger, the same on every screen that has one (stations, files, demo versions; user,
+// 2026-12-23): vertical only, so that a horizontal swipe still changes the screen; content UI_LIST_W wide, scrollbar
+// in the margin on its right, shown when there is more than what is in view. Items: ui_button.
+#define UI_LIST_W 768
+lv_obj_t *ui_list(lv_obj_t *parent, int32_t x, int32_t y, int32_t h);
+void ui_list_mark(lv_obj_t *item, bool playing);               // Outline of the item playing
+void ui_list_show(lv_obj_t *list, int32_t y, int32_t h);       // Brings y..y+h into view (not under a moving finger)
+
 void ui_set_text(lv_obj_t *label, const char *text);
 void ui_set_color(lv_obj_t *obj, uint32_t color);
 

@@ -1,4 +1,4 @@
-// Small pieces shared by the screens built in code (AudioScreen, PlayerScreen)
+// Small pieces shared by the screens built in code (audio screens, demo menu)
 
 #include "UiWidgets.h"
 
@@ -37,6 +37,19 @@ lv_obj_t *ui_card(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h)
     return c;
 }
 
+// A finger that slid up or down off the button is not a press (LVGL would still click it on release): needed where a
+// list is too short to scroll. Sideways, the press goes on: it may become a swipe to another screen.
+static void slide_off_cb(lv_event_t *e)
+{
+    lv_indev_t *indev = lv_indev_active();
+    if (indev == NULL || lv_indev_get_scroll_obj(indev) != NULL) return;
+    lv_point_t p;
+    lv_area_t a;
+    lv_indev_get_point(indev, &p);
+    lv_obj_get_coords((lv_obj_t *)lv_event_get_target(e), &a);
+    if (p.y < a.y1 - 20 || p.y > a.y2 + 20) lv_indev_wait_release(indev);
+}
+
 lv_obj_t *ui_button(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, int32_t radius)
 {
     lv_obj_t *b = lv_button_create(parent);
@@ -47,7 +60,46 @@ lv_obj_t *ui_button(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h
     lv_obj_set_style_bg_color(b, lv_color_hex(0x3A434E), (lv_style_selector_t)LV_STATE_PRESSED);
     lv_obj_set_style_shadow_width(b, 0, LV_PART_MAIN);
     lv_obj_set_gesture_bubble(b, true);   // A swipe started on a button still changes the screen
+    lv_obj_add_event_cb(b, slide_off_cb, LV_EVENT_PRESSING, NULL);
     return b;
+}
+
+lv_obj_t *ui_list(lv_obj_t *parent, int32_t x, int32_t y, int32_t h)
+{
+    lv_obj_t *l = lv_obj_create(parent);
+    lv_obj_remove_style_all(l);
+    lv_obj_set_pos(l, x, y);
+    lv_obj_set_size(l, UI_LIST_W + 14, h);
+    lv_obj_set_scroll_dir(l, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(l, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_pad_bottom(l, 8, LV_PART_MAIN);
+    lv_obj_set_style_width(l, 6, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(l, 3, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(l, lv_color_hex(UI_COLOR_DIM), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(l, LV_OPA_COVER, LV_PART_SCROLLBAR);
+    lv_obj_set_gesture_bubble(l, true);
+    return l;
+}
+
+void ui_list_mark(lv_obj_t *item, bool playing)
+{
+    const int32_t w = playing ? 2 : 0;
+    if (lv_obj_get_style_border_width(item, LV_PART_MAIN) == w) return;
+    lv_obj_set_style_border_color(item, lv_color_hex(UI_COLOR_ACCENT), LV_PART_MAIN);
+    lv_obj_set_style_border_width(item, w, LV_PART_MAIN);
+}
+
+void ui_list_show(lv_obj_t *list, int32_t y, int32_t h)
+{
+    if (lv_obj_is_scrolling(list)) return;
+    lv_obj_update_layout(list);
+    const int32_t top = lv_obj_get_scroll_y(list), view = lv_obj_get_height(list);
+    if (y >= top && y + h <= top + view) return;
+    int32_t to = y - (view - h) / 2;   // In the middle, within the ends of the list
+    const int32_t max = top + lv_obj_get_scroll_bottom(list);
+    if (to > max) to = max;
+    if (to < 0) to = 0;
+    lv_obj_scroll_to_y(list, to, LV_ANIM_OFF);
 }
 
 void ui_set_text(lv_obj_t *label, const char *text)

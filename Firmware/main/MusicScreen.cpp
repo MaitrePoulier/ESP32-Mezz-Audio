@@ -3,9 +3,10 @@
 // - Header: state, folder, Bluetooth button (back to the Bluetooth when the µSD or the radio plays), time.
 // - Card: folder, title, artist / album, format (FLAC, bits, rate, bit rate) with its rating as dots, position,
 //   play / pause.
-// - The folder's content, 6 rows a page (pages rather than scrolling: LVGL redraws are slow on this board):
-//   parent folder, sub-folders, FLAC files. Touching a file plays the folder from that file (SdPlayer: the Bluetooth
-//   or the radio is stopped first, a few seconds).
+// - The folder's content, scrolled with the finger (user, 2026-12-23; was pages with two arrows): parent folder,
+//   sub-folders, FLAC / MP3 files. Touching a file plays the folder from that file (SdPlayer: the Bluetooth or the
+//   radio is stopped first, a few seconds). Only the rows in view exist: POOL row objects, given another item when
+//   they leave the view, so a long folder costs no more than a short one.
 // Texts every 200 ms, only while the screen is shown and only when they change. The folder is read when the screen
 // is first shown and when it changes (LVGL task: a few ms to tens of ms of card access).
 
@@ -23,82 +24,103 @@
 #include <strings.h>
 #include <time.h>
 
-static constexpr int ROWS = 6;
-static constexpr int32_t LIST_X = 16, LIST_Y = 204, ROW_W = 680, ROW_H = 40, ROW_GAP = 4;
-static constexpr int32_t SIDE_X = LIST_X + ROW_W + 8, SIDE_W = 784 - SIDE_X;
+static constexpr int32_t LIST_X = 16, LIST_Y = 204, LIST_H = 480 - 204;
+static constexpr int32_t ROW_W = UI_LIST_W, ROW_H = 44, ROW_GAP = 4, PITCH = ROW_H + ROW_GAP;
+static constexpr int POOL = LIST_H / PITCH + 3;                                // Partly visible rows at both ends
 
 static lv_obj_t *s_scr = nullptr;
 static lv_obj_t *s_state, *s_folder_hdr, *s_btn_bt, *s_time;
 static lv_obj_t *s_folder, *s_title, *s_artist, *s_format, *s_quality, *s_position, *s_btn_play, *s_play_icon;
-static lv_obj_t *s_rows[ROWS], *s_row_icon[ROWS], *s_row_name[ROWS];
-static lv_obj_t *s_btn_up, *s_btn_down, *s_page_label;
+static lv_obj_t *s_list, *s_extent;                  // Scrolled area; invisible object giving its full height
+static lv_obj_t *s_rows[POOL], *s_row_icon[POOL], *s_row_name[POOL];
+static int s_row_item[POOL];                         // Item shown by each row (-1: none)
 
 static char s_cwd[SD_PLAYER_PATH_MAX] = SD_PLAYER_ROOT;
 static SdPlayer_entry_t *s_entries = nullptr;
 static int s_count = -1;          // -1: not read yet or unreadable
 static int s_dirs = 0;            // Folders come first in s_entries
-static int s_page = 0;
 static bool s_loaded = false;
 static char s_hl_dir[SD_PLAYER_PATH_MAX], s_hl_file[128];   // Highlighted row (file playing)
 
 static bool at_root(void) { return strcmp(s_cwd, SD_PLAYER_ROOT) == 0; }
 static int item_count(void) { return (s_count > 0 ? s_count : 0) + (at_root() ? 0 : 1); }
-static int page_count(void) { const int n = item_count(); return n == 0 ? 1 : (n + ROWS - 1) / ROWS; }
 
 // Item i of the virtual list: -1 = parent folder, else index in s_entries
 static int item_entry(int i) { return at_root() ? i : i - 1; }
 
-static void show_page(void)
+// Item of the file playing in the folder shown, -1 if it is elsewhere
+static int playing_item(void)
+{
+    if (strcmp(s_hl_dir, s_cwd) != 0) return -1;
+    for (int i = 0; i < s_count; i++) {
+        if (!s_entries[i].dir && strcmp(s_entries[i].name, s_hl_file) == 0) return i + (at_root() ? 0 : 1);
+    }
+    return -1;
+}
+
+static void show_item(int r, int i)
 {
     char text[200];
-    const int n = item_count();
-    for (int r = 0; r < ROWS; r++) {
-        const int i = s_page * ROWS + r;
-        if (i >= n) {
-            // Empty folder or no card: one message row
-            if (r == 0 && n == 0) {
-                lv_obj_set_hidden(s_rows[r], false);
-                ui_set_text(s_row_icon[r], "");
-                ui_set_text(s_row_name[r], s_count < 0 ? "Pas de carte µSD lisible" : "Ni dossier ni fichier FLAC / MP3");
-                ui_set_color(s_row_name[r], UI_COLOR_DIM);
-                continue;
-            }
-            lv_obj_set_hidden(s_rows[r], true);
-            continue;
-        }
-        lv_obj_set_hidden(s_rows[r], false);
-        const int e = item_entry(i);
-        if (e < 0) {
-            ui_set_text(s_row_icon[r], LV_SYMBOL_UP);
-            ui_set_text(s_row_name[r], "Dossier parent");
-            ui_set_color(s_row_name[r], UI_COLOR_DIM);
-            continue;
-        }
-        ui_set_text(s_row_icon[r], s_entries[e].dir ? LV_SYMBOL_DIRECTORY : LV_SYMBOL_AUDIO);
-        ui_latin1_only(text, sizeof(text), s_entries[e].name);
-        if (!s_entries[e].dir) {
-            char *dot = strrchr(text, '.');
-            if (dot != nullptr && (strcasecmp(dot, ".flac") == 0 || strcasecmp(dot, ".mp3") == 0)) *dot = 0;
-        }
-        ui_set_text(s_row_name[r], text);
-        const bool playing = !s_entries[e].dir && strcmp(s_hl_dir, s_cwd) == 0 && strcmp(s_hl_file, s_entries[e].name) == 0;
-        ui_set_color(s_row_name[r], playing ? UI_COLOR_ACCENT : s_entries[e].dir ? UI_COLOR_TEXT : UI_COLOR_TEXT);
-        ui_set_color(s_row_icon[r], playing ? UI_COLOR_ACCENT : s_entries[e].dir ? UI_COLOR_PAUSE : UI_COLOR_DIM);
+    lv_obj_set_y(s_rows[r], i * PITCH);
+    lv_obj_set_hidden(s_rows[r], false);
+    ui_list_mark(s_rows[r], i == playing_item());
+    if (item_count() == 0) {   // Empty folder or no card: one message row
+        ui_set_text(s_row_icon[r], "");
+        ui_set_text(s_row_name[r], s_count < 0 ? "Pas de carte µSD lisible" : "Ni dossier ni fichier FLAC / MP3");
+        ui_set_color(s_row_name[r], UI_COLOR_DIM);
+        return;
     }
-    snprintf(text, sizeof(text), "%d/%d", s_page + 1, page_count());
-    ui_set_text(s_page_label, text);
-    const bool up = s_page > 0, down = s_page + 1 < page_count();
-    if (lv_obj_has_state(s_btn_up, LV_STATE_DISABLED) == up) {
-        if (up) lv_obj_remove_state(s_btn_up, LV_STATE_DISABLED);
-        else lv_obj_add_state(s_btn_up, LV_STATE_DISABLED);
+    const int e = item_entry(i);
+    if (e < 0) {
+        ui_set_text(s_row_icon[r], LV_SYMBOL_UP);
+        ui_set_text(s_row_name[r], "Dossier parent");
+        ui_set_color(s_row_icon[r], UI_COLOR_DIM);
+        ui_set_color(s_row_name[r], UI_COLOR_DIM);
+        return;
     }
-    if (lv_obj_has_state(s_btn_down, LV_STATE_DISABLED) == down) {
-        if (down) lv_obj_remove_state(s_btn_down, LV_STATE_DISABLED);
-        else lv_obj_add_state(s_btn_down, LV_STATE_DISABLED);
+    ui_set_text(s_row_icon[r], s_entries[e].dir ? LV_SYMBOL_DIRECTORY : LV_SYMBOL_AUDIO);
+    ui_latin1_only(text, sizeof(text), s_entries[e].name);
+    if (!s_entries[e].dir) {
+        char *dot = strrchr(text, '.');
+        if (dot != nullptr && (strcasecmp(dot, ".flac") == 0 || strcasecmp(dot, ".mp3") == 0)) *dot = 0;
+    }
+    ui_set_text(s_row_name[r], text);
+    ui_set_color(s_row_name[r], UI_COLOR_TEXT);
+    ui_set_color(s_row_icon[r], s_entries[e].dir ? UI_COLOR_PAUSE : UI_COLOR_DIM);
+}
+
+// Rows for the items in view. Item i always uses row i % POOL: while scrolling, only the rows that come in change.
+// all: every row again (other folder, other track playing)
+static void show_rows(bool all)
+{
+    const int n = item_count() > 0 ? item_count() : 1;
+    int first = lv_obj_get_scroll_y(s_list) / PITCH - 1;
+    if (first > n - POOL) first = n - POOL;
+    if (first < 0) first = 0;
+    for (int i = first; i < first + POOL; i++) {
+        const int r = i % POOL, item = i < n ? i : -1;
+        if (!all && s_row_item[r] == item) continue;
+        s_row_item[r] = item;
+        if (item < 0) lv_obj_set_hidden(s_rows[r], true);
+        else show_item(r, item);
     }
 }
 
-static void load(const char *dir)
+static void scroll_cb(lv_event_t *) { show_rows(false); }
+
+// New content, item 'focus' in view
+static void show_folder(int focus)
+{
+    const int n = item_count() > 0 ? item_count() : 1;
+    lv_obj_scroll_to_y(s_list, 0, LV_ANIM_OFF);
+    for (int r = 0; r < POOL; r++) lv_obj_set_y(s_rows[r], 0);   // Rows of a longer folder: not beyond the end
+    lv_obj_set_height(s_extent, n * PITCH - ROW_GAP);
+    ui_list_show(s_list, focus * PITCH, ROW_H);
+    show_rows(true);
+}
+
+// from: name of the sub-folder just left, brought into view (nullptr: none)
+static void load(const char *dir, const char *from)
 {
     if (s_entries != nullptr) SdPlayer_freeList(s_entries);
     s_entries = nullptr;
@@ -113,47 +135,41 @@ static void load(const char *dir)
     for (int i = 0; i < s_count; i++) {
         if (s_entries[i].dir) s_dirs++;
     }
-    s_page = 0;
     s_loaded = true;
-    // Folder of the track playing: open on its page
-    if (strcmp(s_hl_dir, s_cwd) == 0) {
-        for (int i = 0; i < s_count; i++) {
-            if (!s_entries[i].dir && strcmp(s_entries[i].name, s_hl_file) == 0) s_page = (i + (at_root() ? 0 : 1)) / ROWS;
-        }
+    // Open on the folder just left, else on the track playing, else at the top
+    int focus = from == nullptr ? playing_item() : -1;
+    for (int i = 0; from != nullptr && i < s_dirs; i++) {
+        if (strcmp(s_entries[i].name, from) == 0) focus = i + (at_root() ? 0 : 1);
     }
-    show_page();
+    if (focus < 0) focus = 0;
+    show_folder(focus);
 }
 
 static void row_cb(lv_event_t *e)
 {
     const int r = (int)(intptr_t)lv_event_get_user_data(e);
-    const int i = s_page * ROWS + r;
-    if (i >= item_count()) return;
+    const int i = s_row_item[r];
+    if (i < 0 || i >= item_count()) return;
     const int en = item_entry(i);
     if (en < 0) {
         char parent[SD_PLAYER_PATH_MAX];
         strlcpy(parent, s_cwd, sizeof(parent));
         char *slash = strrchr(parent, '/');
-        if (slash != nullptr && slash != parent) *slash = 0;
-        load(parent);
+        char left[128] = "";
+        if (slash != nullptr && slash != parent) {
+            strlcpy(left, slash + 1, sizeof(left));
+            *slash = 0;
+        }
+        load(parent, left);
         return;
     }
     if (s_entries[en].dir) {
         char sub[SD_PLAYER_PATH_MAX];
         if ((size_t)snprintf(sub, sizeof(sub), "%s/%s", s_cwd, s_entries[en].name) >= sizeof(sub)) return;
-        load(sub);
+        load(sub, nullptr);
         return;
     }
     SdPlayer_play(s_cwd, en - s_dirs);
-}
-
-static void page_cb(lv_event_t *e)
-{
-    const int dir = (int)(intptr_t)lv_event_get_user_data(e);
-    const int p = s_page + dir;
-    if (p < 0 || p >= page_count()) return;
-    s_page = p;
-    show_page();
 }
 
 static void play_cb(lv_event_t *)
@@ -264,7 +280,12 @@ static void update(void)
     if (strcmp(hl_dir, s_hl_dir) != 0 || strcmp(hl_file, s_hl_file) != 0) {
         strlcpy(s_hl_dir, hl_dir, sizeof(s_hl_dir));
         strlcpy(s_hl_file, hl_file, sizeof(s_hl_file));
-        if (s_loaded) show_page();
+        if (s_loaded) {
+            // Next track: brought into view, as the stations of the radio
+            const int i = playing_item();
+            if (i >= 0) ui_list_show(s_list, i * PITCH, ROW_H);
+            show_rows(true);
+        }
     }
 }
 
@@ -273,7 +294,7 @@ static void timer_cb(lv_timer_t *)
     if (lv_screen_active() != s_scr) return;
     if (!s_loaded || s_count < 0) {
         static uint32_t tries = 0;
-        if (!s_loaded || tries++ % 25 == 0) load(s_cwd);   // No card: try again every 5 s
+        if (!s_loaded || tries++ % 25 == 0) load(s_cwd, nullptr);   // No card: try again every 5 s
     }
     update();
 }
@@ -318,10 +339,15 @@ void MusicScreen_create(void)
     lv_obj_center(s_play_icon);
     lv_obj_add_event_cb(s_btn_play, play_cb, LV_EVENT_CLICKED, NULL);
 
-    // Folder content
-    for (int r = 0; r < ROWS; r++) {
-        lv_obj_t *b = ui_button(s_scr, LIST_X, LIST_Y + r * (ROW_H + ROW_GAP), ROW_W, ROW_H, 6);
-        lv_obj_set_style_bg_color(b, lv_color_hex(UI_COLOR_CARD), LV_PART_MAIN);
+    // Folder content: scrolled vertically only (a horizontal swipe still changes the screen)
+    s_list = ui_list(s_scr, LIST_X, LIST_Y, LIST_H);
+    s_extent = lv_obj_create(s_list);
+    lv_obj_remove_style_all(s_extent);
+    lv_obj_set_pos(s_extent, 0, 0);
+    lv_obj_set_size(s_extent, 1, PITCH);
+    lv_obj_set_clickable(s_extent, false);
+    for (int r = 0; r < POOL; r++) {
+        lv_obj_t *b = ui_button(s_list, 0, 0, ROW_W, ROW_H, 8);
         lv_obj_set_style_pad_all(b, 0, LV_PART_MAIN);
         lv_obj_add_event_cb(b, row_cb, LV_EVENT_CLICKED, (void *)(intptr_t)r);
         s_row_icon[r] = ui_label(b, &lv_font_montserrat_20, UI_COLOR_DIM, "");
@@ -329,26 +355,19 @@ void MusicScreen_create(void)
         s_row_name[r] = ui_line(b, &ui_font_Big, UI_COLOR_TEXT, 48, (ROW_H - big_h) / 2, ROW_W - 60);
         lv_obj_set_hidden(b, true);
         s_rows[r] = b;
+        s_row_item[r] = -1;
     }
-    const int32_t list_h = ROWS * (ROW_H + ROW_GAP) - ROW_GAP;
-    s_btn_up = ui_button(s_scr, SIDE_X, LIST_Y, SIDE_W, 96, 8);
-    lv_obj_t *up = ui_label(s_btn_up, &lv_font_montserrat_36, UI_COLOR_TEXT, LV_SYMBOL_UP);
-    lv_obj_center(up);
-    lv_obj_add_event_cb(s_btn_up, page_cb, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
-    s_btn_down = ui_button(s_scr, SIDE_X, LIST_Y + list_h - 96, SIDE_W, 96, 8);
-    lv_obj_t *down = ui_label(s_btn_down, &lv_font_montserrat_36, UI_COLOR_TEXT, LV_SYMBOL_DOWN);
-    lv_obj_center(down);
-    lv_obj_add_event_cb(s_btn_down, page_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
-    lv_obj_t *const pages[] = {s_btn_up, s_btn_down};
-    for (lv_obj_t *b : pages) {
-        lv_obj_set_style_bg_opa(b, LV_OPA_30, (lv_style_selector_t)LV_STATE_DISABLED);
-    }
-    s_page_label = ui_label(s_scr, &ui_font_Medium, UI_COLOR_DIM, "");
-    lv_obj_set_width(s_page_label, SIDE_W);
-    lv_obj_set_style_text_align(s_page_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_obj_set_pos(s_page_label, SIDE_X, LIST_Y + list_h / 2 - medium_h / 2);
+    lv_obj_add_event_cb(s_list, scroll_cb, LV_EVENT_SCROLL, NULL);
 
     lv_timer_create(timer_cb, 200, NULL);
 }
 
 lv_obj_t *MusicScreen_get(void) { return s_scr; }
+
+void MusicScreen_printStatus(void)
+{
+    if (s_list == nullptr) return;
+    const int32_t y = lv_obj_get_scroll_y(s_list);
+    printf("  Écran                %s : %d ligne(s), défilement %" PRId32 " px, ligne du haut %" PRId32 ", en lecture %d\n",
+           s_cwd, item_count(), y, (y + ROW_H / 2) / PITCH, playing_item());
+}

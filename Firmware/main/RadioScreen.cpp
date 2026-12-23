@@ -20,7 +20,7 @@
 
 static constexpr int COLS = 2;
 static constexpr int MAX_TILES = 48;
-static constexpr int32_t LIST_X = 16, LIST_Y = 204, LIST_W = 768, LIST_H = 480 - 204;
+static constexpr int32_t LIST_X = 16, LIST_Y = 204, LIST_W = UI_LIST_W, LIST_H = 480 - 204;
 static constexpr int32_t GAP_X = 8, GAP_Y = 6, TILE_W = (LIST_W - GAP_X) / 2, TILE_H = 62;
 
 static lv_obj_t *s_scr = nullptr;
@@ -48,10 +48,12 @@ static void outline(int station)
 {
     if (station == s_outlined) return;
     for (int i = 0; i < s_tile_count; i++) {
-        lv_obj_set_style_border_width(s_tiles[i], i == station ? 2 : 0, LV_PART_MAIN);
+        ui_list_mark(s_tiles[i], i == station);
     }
     // Bring the station that plays into view (also after a choice from the console or the player screen)
-    if (station >= 0 && station < s_tile_count) lv_obj_scroll_to_view(s_tiles[station], LV_ANIM_OFF);
+    if (station >= 0 && station < s_tile_count) {
+        ui_list_show(s_list, station / COLS * (TILE_H + GAP_Y), TILE_H);
+    }
     s_outlined = station;
 }
 
@@ -220,22 +222,13 @@ void RadioScreen_create(void)
     lv_obj_center(s_play_icon);
     lv_obj_add_event_cb(s_btn_play, play_cb, LV_EVENT_CLICKED, NULL);
 
-    // Station list: scrolled vertically only (a horizontal swipe still changes the screen), no scrollbar fade
-    s_list = lv_obj_create(s_scr);
-    lv_obj_remove_style_all(s_list);
-    lv_obj_set_pos(s_list, LIST_X, LIST_Y);
-    lv_obj_set_size(s_list, LIST_W, LIST_H);
-    lv_obj_set_scroll_dir(s_list, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(s_list, LV_SCROLLBAR_MODE_ACTIVE);
-    lv_obj_set_style_pad_bottom(s_list, 8, LV_PART_MAIN);
-    lv_obj_set_gesture_bubble(s_list, true);
+    // Station list: scrolled vertically only (a horizontal swipe still changes the screen)
+    s_list = ui_list(s_scr, LIST_X, LIST_Y, LIST_H);
     s_tile_count = WebRadio_stationCount() < MAX_TILES ? WebRadio_stationCount() : MAX_TILES;
     for (int i = 0; i < s_tile_count; i++) {
         const WebRadio_station_t *st = WebRadio_station(i);
         const int32_t x = (i % COLS) * (TILE_W + GAP_X), y = (i / COLS) * (TILE_H + GAP_Y);
         lv_obj_t *t = ui_button(s_list, x, y, TILE_W, TILE_H, 8);
-        lv_obj_set_style_border_color(t, lv_color_hex(UI_COLOR_ACCENT), LV_PART_MAIN);
-        lv_obj_set_style_border_width(t, 0, LV_PART_MAIN);
         lv_obj_set_style_pad_all(t, 0, LV_PART_MAIN);
         lv_obj_add_event_cb(t, tile_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         lv_obj_t *name = ui_line(t, &ui_font_Big, UI_COLOR_TEXT, 12, 8, TILE_W - 24);

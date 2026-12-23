@@ -12,7 +12,8 @@ extern "C" {
 #endif
 
 void MusicScreen_create(void);
-lv_obj_t *MusicScreen_get(void);   // NULL before MusicScreen_create
+lv_obj_t *MusicScreen_get(void);
+void MusicScreen_printStatus(void);   // Console: folder shown and rows in view (read without the LVGL lock: approximate)   // NULL before MusicScreen_create
 
 #ifdef __cplusplus
 }

@@ -38,6 +38,7 @@
 #include "SdPlayer.h"
 #include "VideoPlayer.h"
 #include "CoverArt.h"
+#include "MusicScreen.h"
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -1246,7 +1247,7 @@ static void music_path(char *dst, size_t size, const char *arg) {
     if (n > 1 && dst[n - 1] == '/') dst[n - 1] = 0;
 }
 
-static int music_status(int argc, char **argv) { SdPlayer_printStatus(); return 0; }
+static int music_status(int argc, char **argv) { SdPlayer_printStatus(); MusicScreen_printStatus(); return 0; }
 
 static int music_ls(int argc, char **argv) {
     char dir[SD_PLAYER_PATH_MAX];
