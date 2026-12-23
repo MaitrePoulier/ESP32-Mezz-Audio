@@ -70,7 +70,7 @@ dependencies:
       type: idf
     version: 6.3.0
   lvgl/lvgl:
-    component_hash: 7d82410747bbfb319531449749e940f440f8414f041f9eaba13f0d1dd7f58cdd
+    component_hash: 86513f796e0ea4ffdff9f59463996e174aa76ffcd45ff2456f425db0ef6c722b
     dependencies:
     - name: espressif/freetype
       registry_url: https://components.espressif.com
@@ -99,12 +99,12 @@ dependencies:
     source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 9.6.0~1
+    version: 9.6.1
 direct_dependencies:
 - espressif/esp_audio_codec
 - espressif/esp_lcd_panel_io_additions
 - espressif/esp_lcd_st7701
 - lvgl/lvgl
-manifest_hash: ef0205806394f5b8723218a8a0bc0fb63221161dd43084c6ef676c41cb78cad8
+manifest_hash: e08f986d3cb03d69b48036e637591117778e7aa6e1df3523a86736b5c7301ee3
 target: esp32s31
 version: 3.0.0
