@@ -86,7 +86,7 @@ static const WebRadio_station_t STATIONS[] = {
     {"Sunshine Live Techno", "Techno, Allemagne", "MP3 192", 192, "http://stream.sunshine-live.de/techno/mp3-192/stream.sunshine-live.de/"},
     {"SomaFM The Trip", "Progressive, psytrance", "MP3 128", 128, "http://ice2.somafm.com/thetrip-128-mp3"},
     {"ICI Musique", "Musique, Montréal", "MP3 128", 128, "http://playerservices.streamtheworld.com/api/livestream-redirect/CBFXFM_SRC.mp3"},
-    {"ICI Première", "Parlé, Montréal", "MP3 128", 128, "http://playerservices.streamtheworld.com/api/livestream-redirect/CBFFM_SRC.mp3"},
+    {"ICI Première 95,1", "Parlé, Montréal", "MP3 128", 128, "http://playerservices.streamtheworld.com/api/livestream-redirect/CBFFM_SRC.mp3"},
     {"CKOI 96,9", "Pop, Montréal", "MP3 96", 96, "http://playerservices.streamtheworld.com/api/livestream-redirect/CKOIFM.mp3"},
     // Chiptune (user, 2026-12-13: NES and C64), same checks
     {"SLAY Radio", "C64 remix", "MP3 128", 128, "http://relay3.slayradio.org:8000/"},
@@ -94,6 +94,14 @@ static const WebRadio_station_t STATIONS[] = {
     {"Kaaosradio Chiptune", "Chiptune, Finlande", "MP3 256", 256, "http://stream.kaaosradio.fi:8000/chip"},
     {"Rainwave Chiptunes", "Jeux NES, Game Boy...", "MP3 VBR", 100, "http://allrelays.rainwave.cc/chiptune.mp3"},
     {"Gamesboro", "Musique de jeux vidéo", "MP3 128", 128, "http://radio.gamesboro.org/listen/gamesboro_radio/radio.mp3"},
+    // Deep minimal (user, 2026-12-23), found on radio-browser.info, format and titles checked with ffprobe and curl.
+    // The first three only answer over HTTPS (redirect)
+    {"ROminimal", "Deep minimal, microhouse", "AAC 320", 320, "https://r4.rominimal.club/listen/rominimal.club/radio2.m4a"},
+    {"SHAMANU", "Rominimal, deep techno", "MP3 320", 320, "https://shamanu.live/stream"},
+    {"The Void", "Rominimal, dub techno", "AAC 128", 128, "https://thevoidrad.io/stream320"},
+    {"MixCult", "Deep house, minimal, dub", "MP3 320", 320, "http://radio.mixcult.net:8000/MixCult_256kbps"},
+    {"Minimal Mix Radio", "Mix minimal, techno", "MP3 320", 320, "http://orion.shoutca.st:8750/"},
+    {"Caprice Minimal Techno", "Minimal techno", "AAC 320", 320, "http://79.120.39.202:8000/mintechno"},
 };
 static constexpr int STATION_COUNT = sizeof(STATIONS) / sizeof(STATIONS[0]);
 
