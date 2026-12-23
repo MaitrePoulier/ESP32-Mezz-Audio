@@ -44,6 +44,7 @@ void AudioOut_flush(void);                       // Drops the buffered PCM (stre
 uint32_t AudioOut_sampleRate(void);
 // Delay from AudioOut_write to the DAC at this rate, in ms: buffer level kept by the drift correction, DMA buffers
 // and the chunk being written. Reported to the source (A2DP delay report) so that it keeps video in sync.
+uint32_t AudioOut_dmaFrames(void);   // Frames taken from the buffer but not heard yet (I2S DMA, mean)
 uint32_t AudioOut_latencyMs(uint32_t rate_hz);
 
 // Volume of the stream (not of the test tone), AVRCP scale 0..127. 127 = unity gain, bit-exact; 0 = silence;
@@ -62,6 +63,7 @@ void AudioOut_printStatus(void);                 // Console: DAC, pins, rate, bu
 
 // Drift correction: automatic (follows the buffer level), or a fixed APLL offset in ppm (test, +-300)
 void AudioOut_setDrift(bool automatic, float ppm);
+void AudioOut_dmaCheck(uint32_t seconds);     // Console: I2S DMA underflows and late buffers over that time
 void AudioOut_capture(uint32_t frames);       // Console: prints the next frames sent to the I2S (diagnostic)
 
 typedef struct {

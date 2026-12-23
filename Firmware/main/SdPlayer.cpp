@@ -108,6 +108,8 @@ static drflac_int32 *s_raw = nullptr;        // dr_flac output, CHUNK_FRAMES x M
 static int32_t *s_pcm = nullptr;             // Stereo, PCM_FRAMES (PSRAM)
 static uint8_t s_state = SD_OFF;
 static int64_t s_dec_us = 0;
+static portMUX_TYPE s_clk_lock = portMUX_INITIALIZER_UNLOCKED;
+static int64_t s_clk_pos_us = 0, s_clk_at_us = 0;   // SdPlayer_clock, updated by update_position
 static uint64_t s_dec_frames = 0;
 
 static void set_state(uint8_t state)
@@ -995,7 +997,7 @@ static void update_position(void)
 {
     if (s_state != SD_PLAYING && s_state != SD_PAUSED) return;
     const uint32_t buffered = AudioOut_bufferedFrames();
-    const int64_t played = s_written - buffered;
+    const int64_t played = s_written - buffered, now = esp_timer_get_time();
     if (s_next.valid && played >= s_next.start) {
         s_shown = s_next;
         s_next.valid = false;
@@ -1006,6 +1008,12 @@ static void update_position(void)
     int64_t pos = played - s_shown.start;
     if (pos < 0) pos = 0;
     LOCKED(s_st.pos_ms = (uint32_t)(pos * 1000 / rate); s_st.buffer_ms = AudioOut_bufferedMs());
+    // At the DAC: what the I2S DMA still holds is not heard yet
+    const int64_t heard = played - s_shown.start - AudioOut_dmaFrames();
+    taskENTER_CRITICAL(&s_clk_lock);
+    s_clk_pos_us = heard > 0 ? heard * 1000000 / rate : 0;
+    s_clk_at_us = now;
+    taskEXIT_CRITICAL(&s_clk_lock);
     // End of the playlist: everything was heard
     if (!s_open && !s_next.valid && buffered == 0 && s_state == SD_PLAYING) {
         ESP_LOGI(TAG, "Fin du dossier");
@@ -1158,6 +1166,15 @@ void SdPlayer_getStatus(SdPlayer_status_t *status)
         return;
     }
     LOCKED(*status = s_st);
+}
+
+bool SdPlayer_clock(int64_t *pos_us, int64_t *at_us)
+{
+    taskENTER_CRITICAL(&s_clk_lock);
+    *pos_us = s_clk_pos_us;
+    *at_us = s_clk_at_us;
+    taskEXIT_CRITICAL(&s_clk_lock);
+    return s_state == SD_PLAYING;
 }
 
 bool SdPlayer_isActive(void) { return s_active.load(); }

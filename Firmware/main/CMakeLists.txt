@@ -21,6 +21,7 @@ idf_component_register(
         "RadioScreen.cpp"   # Radio screen: station list and what plays
         "SdPlayer.cpp"      # µSD player: FLAC files (dr_flac), playlist = folder
         "MusicScreen.cpp"   # Music screen: card folders and what plays
+        "VideoPlayer.cpp"   # Video demos from the µSD card (Bad Apple)
         "PlayerScreen.cpp"  # Home screen: player, volume, spectrum
         "UiWidgets.cpp"     # Pieces shared by the audio screens
         "DacPcm5122.cpp"    # DAC driver of the Adafruit PCM5122 board (CONFIG_AUDIO_MEZZ_PCM5122)

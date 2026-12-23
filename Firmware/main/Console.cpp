@@ -34,6 +34,7 @@
 #include "BtAudio.h"
 #include "WebRadio.h"
 #include "SdPlayer.h"
+#include "VideoPlayer.h"
 #include "CoverArt.h"
 #include <dirent.h>
 #include <sys/stat.h>
@@ -947,7 +948,14 @@ static int audio_volume(int argc, char **argv) {
     return 0;
 }
 
+static int audio_dma(int argc, char **argv) {
+    const int s = argc > 1 ? atoi(argv[1]) : 5;
+    AudioOut_dmaCheck(s < 1 ? 1 : s > 60 ? 60 : (uint32_t)s);
+    return 0;
+}
+
 static const subcmd_t audio_subs[] = {
+    {"dma", "[s]", 0, 1, &audio_dma, "I2S DMA underflows, late buffers and interrupt gaps over that time (default 5 s)."},
     {"status", "", 0, 0, &audio_status, "Audio output (DAC, I2S pins, rate, buffer, counters) and Bluetooth A2DP."},
     {"tone", "[Hz]", 0, 1, &audio_tone,
      "Play a sine on both channels at -12 dBFS instead of the stream (20 to 20000 Hz, default 1000)."},
@@ -1198,6 +1206,15 @@ static const subcmd_t music_subs[] = {
      "Copy a file from an HTTP server to the card (WiFi connected: radio mode)."},
     {"rm", "<file|folder>", 1, 1, &music_rm, "Delete a file or an empty folder."},
 };
+static int demo_status(int argc, char **argv) { VideoPlayer_printStatus(); return 0; }
+static int demo_stop(int argc, char **argv) { VideoPlayer_stop(); return 0; }
+static const subcmd_t demo_subs[] = {
+    {"status", "", 0, 0, &demo_status, "Pictures shown / dropped, decoding time, delay from the sound."},
+    {"stop", "", 0, 0, &demo_stop, "Stop the demo (like a touch)."},
+};
+static const command_t demo_cmd = {"demo", "Video demo (Bad Apple button of the System screen).", demo_subs,
+                                   COUNT_OF(demo_subs), 0, nullptr};
+
 static const command_t music_cmd = {"music", "µSD player: FLAC files (exclusive with the Bluetooth and the radio).",
                                     music_subs, COUNT_OF(music_subs), 0, nullptr};
 
@@ -1281,6 +1298,7 @@ void register_custom_commands(void) {
     register_command(&bt_cmd);
     register_command(&radio_cmd);
     register_command(&music_cmd);
+    register_command(&demo_cmd);
     register_command(&cpu_cmd);
     register_command(&tls_cmd);
 }

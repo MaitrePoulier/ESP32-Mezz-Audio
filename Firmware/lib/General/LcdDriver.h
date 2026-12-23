@@ -41,5 +41,13 @@
     void LcdDriver_fb_stats(uint32_t *frames, uint32_t *dropped, uint32_t *sync_kpx, uint32_t *sync_ms,
                             uint32_t *full);
 
+    // Full-screen video (VideoPlayer): pictures written straight into the frame buffers by the JPEG engine, LVGL not
+    // drawing meanwhile. Pictures are rotated: LCD_VIDEO_W wide (UI height), up to LCD_VIDEO_H_MAX high (UI width).
+    #define LCD_VIDEO_W 480
+    #define LCD_VIDEO_H_MAX 800
+    void LcdDriver_video_begin(void);            // LVGL task, nothing left to draw: black screen
+    uint8_t *LcdDriver_video_buffer(int rows);   // Video task: where to write the next picture (centred, 64-byte aligned)
+    void LcdDriver_video_show(void);             // Video task: shows it from the next scan
+    void LcdDriver_video_end(void);              // LVGL task, video task finished: whole screen redrawn by LVGL
 
 #endif // LCD_DRIVER_H

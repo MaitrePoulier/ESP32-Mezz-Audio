@@ -41,6 +41,9 @@
 #include "driver/i2s_std.h"
 #include "esp_timer.h"
 #include "hal/clk_tree_ll.h"
+#include "hal/gdma_ll.h"
+#include "hal/ahb_dma_ll.h"
+#include "hal/gdma_channel.h"
 #include "nvs.h"
 
 static const char *TAG = "AudioOut";
@@ -150,6 +153,26 @@ static int32_t s_out[CHUNK_FRAMES * 2];
 
 // Diagnostic capture (console "audio capture"): the next frames sent to the I2S, both channels, exact 32-bit values
 static int32_t *s_cap = nullptr;
+
+// I2S DMA health (console "audio dma"): buffers sent, buffers sent without new data (the writer was late), time
+// between two buffer interrupts
+static volatile uint32_t s_dma_sent = 0, s_dma_dry = 0, s_dma_gap_min = UINT32_MAX, s_dma_gap_max = 0;
+static IRAM_ATTR bool dma_sent_cb(i2s_chan_handle_t, i2s_event_data_t *, void *)
+{
+    static int64_t last = 0;
+    const int64_t now = esp_timer_get_time();
+    const uint32_t gap = (uint32_t)(now - last);
+    last = now;
+    if (gap < s_dma_gap_min) s_dma_gap_min = gap;
+    if (gap > s_dma_gap_max) s_dma_gap_max = gap;
+    s_dma_sent = s_dma_sent + 1;
+    return false;
+}
+static IRAM_ATTR bool dma_dry_cb(i2s_chan_handle_t, i2s_event_data_t *, void *)
+{
+    s_dma_dry = s_dma_dry + 1;
+    return false;
+}
 static std::atomic<uint32_t> s_cap_want{0}, s_cap_have{0};
 static int32_t s_conv[256 * 2];                                 // AudioOut_write: 16 -> 32 bits (one producer at a time)
 
@@ -586,6 +609,12 @@ esp_err_t AudioOut_init(void)
         err = i2s_channel_init_std_mode(s_tx, &std_cfg);
         if (err != ESP_OK) goto fail;
     }
+    {
+        i2s_event_callbacks_t cbs = {};
+        cbs.on_sent = dma_sent_cb;
+        cbs.on_send_q_ovf = dma_dry_cb;
+        i2s_channel_register_event_callback(s_tx, &cbs, nullptr);
+    }
     Dac_setSampleRate(DEFAULT_RATE);
     err = i2s_channel_enable(s_tx);
     if (err != ESP_OK) goto fail;
@@ -711,6 +740,9 @@ void AudioOut_setSampleRate(uint32_t rate_hz)
 void AudioOut_flush(void) { s_flush_requested = true; }
 
 uint32_t AudioOut_sampleRate(void) { return s_requested_rate.load(); }
+
+// The DMA is kept full, and on average half of the chunk being written still waits for room
+uint32_t AudioOut_dmaFrames(void) { return DMA_DESC_NUM * DMA_FRAME_NUM + CHUNK_FRAMES / 2; }
 
 uint32_t AudioOut_latencyMs(uint32_t rate_hz)
 {
@@ -845,6 +877,36 @@ uint32_t AudioOut_visRead(float *dst, size_t n)
 
 // Console "audio capture": records the next frames written to the I2S (after the volume) and prints them in hex,
 // left then right, 8 hex digits per sample, 8 frames per line, between "CAPTURE <frames>" and "FIN CAPTURE"
+void AudioOut_dmaCheck(uint32_t seconds)
+{
+    int ch = -1;
+    for (int i = 0; i < GDMA_LL_AHB_PAIRS_PER_GROUP; i++) {
+        const uint32_t p = AHB_DMA.channel[i].out.out_peri_sel.peri_out_sel_chn;
+        if (p >= SOC_GDMA_TRIG_PERIPH_I2S0CH0 && p <= SOC_GDMA_TRIG_PERIPH_I2S0CH3) ch = i;
+    }
+    if (ch < 0) { printf("Canal DMA de l'I2S introuvable\n"); return; }
+    uint32_t udf = 0, ovf = 0, err = 0;
+    const uint32_t mask = GDMA_LL_EVENT_TX_FIFO_UDF | GDMA_LL_EVENT_TX_FIFO_OVF | GDMA_LL_EVENT_TX_DESC_ERROR;
+    ahb_dma_ll_tx_clear_interrupt_status(&AHB_DMA, ch, mask);   // Their interrupts are not enabled: only counted here
+    s_dma_sent = 0;
+    s_dma_dry = 0;
+    s_dma_gap_max = 0;
+    s_dma_gap_min = UINT32_MAX;
+    const int64_t end = esp_timer_get_time() + (int64_t)seconds * 1000000;
+    while (esp_timer_get_time() < end) {
+        vTaskDelay(1);
+        const uint32_t st = ahb_dma_ll_tx_get_interrupt_status(&AHB_DMA, ch, true) & mask;
+        if (st == 0) continue;
+        ahb_dma_ll_tx_clear_interrupt_status(&AHB_DMA, ch, st);
+        udf += (st & GDMA_LL_EVENT_TX_FIFO_UDF) != 0;
+        ovf += (st & GDMA_LL_EVENT_TX_FIFO_OVF) != 0;
+        err += (st & GDMA_LL_EVENT_TX_DESC_ERROR) != 0;
+    }
+    printf("DMA I2S (canal %d, %" PRIu32 " s) : %" PRIu32 " tampons, %" PRIu32 " sans données, écart %" PRIu32 " à %" PRIu32
+           " us, FIFO vide %" PRIu32 ", FIFO pleine %" PRIu32 ", erreurs %" PRIu32 "\n", ch, seconds, s_dma_sent, s_dma_dry,
+           s_dma_gap_min, s_dma_gap_max, udf, ovf, err);
+}
+
 void AudioOut_capture(uint32_t frames)
 {
     if (frames == 0 || frames > 65536) return;

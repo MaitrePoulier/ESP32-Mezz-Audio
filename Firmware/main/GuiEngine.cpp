@@ -31,6 +31,7 @@
 #include "LcdDriver.h"
 #include "FuelGauge.h"
 #include "WifiScreen.h"
+#include "VideoPlayer.h"
 #include "lvgl.h"
 #include "demos/lv_demos.h"
 #include "display/lv_display_private.h"            // disp->scr_to_load, inv_p (Game of Life), perf_sysmon_backend
@@ -239,6 +240,7 @@ static void battery_low_enter(const FuelGauge_t &battery)
 {
     s_battery_low = true;
     ESP_LOGW(TAG, "Batterie presque vide (%.0f %%, %.2f V)", battery.soc_percent, battery.voltage_V);
+    VideoPlayer_stop();              // Gives the screen back to LVGL, which then draws the warning
     if (life_is_running()) {         // Game of Life stopped (no CPU spent drawing under the warning)
         life_stop();
         lv_screen_load_anim(ui_Setting, LV_SCREEN_LOAD_ANIM_NONE, 0, 0, true);   // Game screen deleted
@@ -305,10 +307,24 @@ static void battery_critical_sleep(const FuelGauge_t &battery)
 // =========================================================================
 
 // LVGL timer (250 ms): screen put to sleep (LcdDriver_screen_sleep: rendering suspended, backlight off, ST7701 asleep,
-// reduced pixel clock) after SCREEN_TIMEOUT_MS without a touch. Woken up by the next touch (LcdDriver_touch_read).
+// reduced pixel clock) after screen_timeout_ms() without a touch. Woken up by the next touch (LcdDriver_touch_read).
 // Console "bl test": automatic sleep suspended, sleep/wake-up requested. No automatic sleep while the Game of Life (long
 // press on the audio screen) is running, as in the Jauges project, nor while the red low-battery warning is shown.
-static constexpr uint32_t SCREEN_TIMEOUT_MS = 5 * 60 * 1000;
+// Timeout (user, 2026-12-20): none on USB, 15 min on battery above 50 %, 5 min at 50 % or below.
+// The base board has no VBUS sense pin: USB = the 10 s average battery current (MAX17055) is not a discharge (charging,
+// or about 0 once the battery is full). On battery the board draws far more than SCREEN_USB_MAX_DISCHARGE_MA.
+static constexpr uint32_t SCREEN_TIMEOUT_HIGH_MS = 15 * 60 * 1000;   // On battery, charge > SCREEN_BATT_PCT
+static constexpr uint32_t SCREEN_TIMEOUT_LOW_MS = 5 * 60 * 1000;     // On battery, charge <= SCREEN_BATT_PCT
+static constexpr float SCREEN_BATT_PCT = 50.0f;
+static constexpr float SCREEN_USB_MAX_DISCHARGE_MA = -5.0f;          // Same threshold as "bl test"
+
+// 0: no automatic sleep (USB). Before 5 s of gauge readings, or without a gauge: 15 min.
+static uint32_t screen_timeout_ms(void)
+{
+    if (s_rep_cap_mAh < 0 || s_tte_count < TTE_MIN_SAMPLES) return SCREEN_TIMEOUT_HIGH_MS;
+    if (s_tte_sum / s_tte_count > SCREEN_USB_MAX_DISCHARGE_MA) return 0;
+    return (s_soc_pct > SCREEN_BATT_PCT) ? SCREEN_TIMEOUT_HIGH_MS : SCREEN_TIMEOUT_LOW_MS;
+}
 static volatile int s_screen_hold = 0;      // 0: automatic, 1: suspended, 2: resume requested
 static volatile int s_sleep_request = -1;   // -1: nothing, 0: wake up, 1: sleep (bl test)
 
@@ -334,10 +350,11 @@ static void update_backlight(lv_timer_t * timer)
         lv_display_trigger_activity(lv_display_get_default());
         s_screen_hold = 0;
     }
-    // Game of Life or red low-battery warning: no automatic sleep (full timeout again once the game is left)
-    if (life_is_running() || s_battery_low) lv_display_trigger_activity(lv_display_get_default());
-    if (s_screen_hold == 0 && !LcdDriver_screen_is_asleep() &&
-        lv_display_get_inactive_time(NULL) > SCREEN_TIMEOUT_MS) {
+    // Game of Life, video demo or red low-battery warning: no automatic sleep (full timeout again once the game is left)
+    if (life_is_running() || VideoPlayer_isActive() || s_battery_low) lv_display_trigger_activity(lv_display_get_default());
+    const uint32_t timeout_ms = screen_timeout_ms();
+    if (s_screen_hold == 0 && timeout_ms != 0 && !LcdDriver_screen_is_asleep() &&
+        lv_display_get_inactive_time(lv_display_get_default()) > timeout_ms) {
         LcdDriver_screen_sleep(true);
     }
 }
@@ -885,8 +902,8 @@ static void setting_screen_load_cb(lv_event_t * e)
 }
 
 // =========================================================================
-// Screen navigation: a horizontal swipe moves along Player - Source (audio feed) - Radio - Music (µSD) - Game of Life - System (Setting), without
-// wrapping around. Finger towards the left: next screen; towards the right: previous one. The Wi-Fi screen is reached
+// Screen navigation: a horizontal swipe moves along Player - Source (audio feed) - Radio - Music (µSD) - Game of Life - System (Setting), and
+// wraps around in both directions. Finger towards the left: next screen; towards the right: previous one. The Wi-Fi screen is reached
 // from System (its own button) and comes back there. The Game of Life only exists while shown (created by life_show,
 // deleted when left).
 // =========================================================================
@@ -909,6 +926,8 @@ const char *GuiEngine_screenName(void)
 {
     static const char *const names[NAV_COUNT] = {"lecteur", "source", "radio", "musique", "vie", "systeme"};
     if (LcdDriver_screen_is_asleep()) return "veille";
+    if (VideoPlayer_isActive()) return "demo";
+    if (VideoPlayer_inMenu()) return "menu-demo";
     const int n = nav_current();
     return n >= 0 ? names[n] : "autre";
 }
@@ -949,8 +968,8 @@ static void nav_gesture_cb(lv_event_t *e)
     if (cur < 0) return;
     const lv_dir_t dir = lv_indev_get_gesture_dir(indev);
     int to;
-    if (dir == LV_DIR_LEFT && cur + 1 < NAV_COUNT) to = cur + 1;
-    else if (dir == LV_DIR_RIGHT && cur > 0) to = cur - 1;
+    if (dir == LV_DIR_LEFT) to = (cur + 1) % NAV_COUNT;                      // After the last one: the first
+    else if (dir == LV_DIR_RIGHT) to = (cur + NAV_COUNT - 1) % NAV_COUNT;    // Before the first one: the last
     else return;
     lv_indev_wait_release(indev);   // No click on the new screen at the end of the swipe
     nav_go(to);
@@ -969,9 +988,22 @@ static void back_label_init(lv_obj_t *label, lv_font_t *font)
 
 static void back_labels_init(void)
 {
-    static lv_font_t s_font_back_sys, s_font_back_wifi;
-    back_label_init(ui_LblBtnBackSys, &s_font_back_sys);
+    static lv_font_t s_font_back_wifi;
     back_label_init(ui_LblBtnWifiBack, &s_font_back_wifi);
+}
+
+// Bad Apple button of the Setting screen, on the right of Wi-Fi: SquareLine's former Back button (useless since the
+// swipes), renamed here so that a new SquareLine export does not undo it.
+static void bad_apple_clicked_cb(lv_event_t *e)
+{
+    VideoPlayer_menu(VIDEO_DEMO_BAD_APPLE);
+}
+
+static void bad_apple_button_init(void)
+{
+    if (ui_BTN_Settings3 == NULL || ui_LblBtnBackSys == NULL) return;
+    lv_label_set_text(ui_LblBtnBackSys, "Bad Apple");
+    lv_obj_add_event_cb(ui_BTN_Settings3, bad_apple_clicked_cb, LV_EVENT_CLICKED, NULL);
 }
 
 // Same as ui_init() (ui.c, generated by SquareLine), with the LVGL objects of the screens created in PSRAM (malloc in
@@ -1257,7 +1289,7 @@ void GuiEngine_init(void)
             back_labels_init();
             system_card_init();
             s_ui_timers[3] = WifiScreen_init();   // Wi-Fi screen: wifi_ui task (core 1) and its result timer
-            if (ui_BTN_Settings3 != NULL) lv_obj_set_hidden(ui_BTN_Settings3, true);   // Back: swipes instead
+            bad_apple_button_init();
             if (ui_Setting != NULL) {
                 lv_obj_add_event_cb(ui_Setting, setting_screen_load_cb, LV_EVENT_SCREEN_LOAD_START, NULL);
                 lv_obj_add_event_cb(ui_Setting, nav_gesture_cb, LV_EVENT_GESTURE, NULL);

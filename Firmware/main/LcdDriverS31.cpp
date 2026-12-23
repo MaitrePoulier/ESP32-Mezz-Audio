@@ -671,6 +671,42 @@ void LcdDriver_fb_stats(uint32_t *frames, uint32_t *dropped, uint32_t *sync_kpx,
     s_stat_sync_px = 0;
 }
 
+// Full-screen video: see LcdDriver.h. Same buffer rotation as LVGL's frames (neither scanned nor queued), without the
+// copy of the missed areas: each picture covers the whole video area and the rest is black in the 3 buffers.
+void LcdDriver_video_begin(void)
+{
+    static_assert(LCD_NUM_FBS == 3 && LCD_VIDEO_W == LCD_H_RES && LCD_VIDEO_H_MAX == LCD_V_RES);
+    lv_display_enable_invalidation(lv_display_get_default(), false);
+    for (uint8_t *fb : s_fbs) {
+        memset(fb, 0, LCD_FB_BYTES);
+        esp_cache_msync(fb, LCD_FB_BYTES, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+    }
+}
+
+uint8_t *LcdDriver_video_buffer(int rows)
+{
+    const uint8_t scan = s_scan_idx, queued = s_queued_idx;
+    for (uint8_t i = 0; i < LCD_NUM_FBS; i++) {
+        if (i != scan && i != queued) s_draw_idx = i;
+    }
+    return s_fbs[s_draw_idx] + (LCD_V_RES - rows) / 2 * LCD_LINE_BYTES;
+}
+
+void LcdDriver_video_show(void)
+{
+    esp_lcd_panel_draw_bitmap(s_panel, 0, 0, LCD_H_RES, LCD_V_RES, s_fbs[s_draw_idx]);   // Switch only, no copy
+    s_queued_idx = s_draw_idx;
+}
+
+void LcdDriver_video_end(void)
+{
+    // Next LVGL frame: the whole screen, so no buffer has older areas to catch up
+    for (uint32_t &f : s_fb_frame) f = s_frame;
+    lv_display_t *disp = lv_display_get_default();
+    lv_display_enable_invalidation(disp, true);
+    lv_obj_invalidate(lv_screen_active());
+}
+
 void my_flush_cb(void *display, const void *area, uint8_t *pixels)
 {
     const lv_area_t *flush_area = static_cast<const lv_area_t *>(area);

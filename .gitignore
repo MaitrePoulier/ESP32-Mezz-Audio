@@ -21,6 +21,9 @@
 /Hardware/*.tmp
 /Hardware/*.log
 
+# Demo source videos and sound tracks (copyrighted, large)
+/BadApple/
+
 # Editor and OS noise
 .vscode/
 .idea/

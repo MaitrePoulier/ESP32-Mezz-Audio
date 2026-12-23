@@ -371,6 +371,8 @@ CONFIG_SOC_RTCIO_HOLD_SUPPORTED=y
 # default:
 CONFIG_SOC_RTCIO_WAKE_SUPPORTED=y
 # default:
+CONFIG_SOC_RTC_GPIO_EDGE_WAKEUP_SUPPORTED=y
+# default:
 CONFIG_SOC_SDM_SUPPORT_SLEEP_RETENTION=y
 # default:
 CONFIG_SOC_ETM_SUPPORT_SLEEP_RETENTION=y
@@ -724,8 +726,6 @@ CONFIG_SOC_MODEM_CLOCK_SOC_PLL_SOURCE_CG_SUPPORTED=y
 CONFIG_SOC_MODEM_CLOCK_WIFI_BB_80X1_AS_APB=y
 # default:
 CONFIG_SOC_RNG_CLOCK_IS_INDEPENDENT=y
-# default:
-CONFIG_SOC_CLK_RC_FAST_SUPPORT_CALIBRATION=y
 # default:
 CONFIG_SOC_CLK_APLL_SUPPORTED=y
 # default:
@@ -2081,6 +2081,8 @@ CONFIG_BT_CTRL_BR_EDR_TX_PWR_PAGE=4
 # default:
 CONFIG_BT_CTRL_BR_EDR_TX_PWR_PSCAN=4
 # default:
+CONFIG_BT_CTRL_BR_EDR_TX_PWR_INQ=4
+# default:
 CONFIG_BT_CTRL_BR_EDR_TX_PWR_ISCAN=4
 CONFIG_BT_CTRL_BR_EDR_DYNAMIC_TX_PWR_EN=y
 # end of TX Power Level settings
@@ -2101,211 +2103,6 @@ CONFIG_BT_CTRL_LE_SUPPORT_MEM_RES=y
 
 # default:
 # CONFIG_BT_HCI_LOG_DEBUG_EN is not set
-
-#
-# BLE ISO Options
-#
-# default:
-# CONFIG_BT_ISO_PERIPHERAL is not set
-# default:
-# CONFIG_BT_ISO_CENTRAL is not set
-# default:
-# CONFIG_BT_ISO_BROADCASTER is not set
-# default:
-# CONFIG_BT_ISO_SYNC_RECEIVER is not set
-# end of BLE ISO Options
-
-#
-# BLE Audio Options
-#
-
-#
-# AICS Options
-#
-# default:
-CONFIG_BT_AICS_MAX_INSTANCE_COUNT=0
-# default:
-CONFIG_BT_AICS_CLIENT_MAX_INSTANCE_COUNT=0
-# end of AICS Options
-
-#
-# ASCS Options
-#
-# default:
-# CONFIG_BT_ASCS is not set
-# end of ASCS Options
-
-#
-# BAP Options
-#
-# default:
-# CONFIG_BT_BAP_UNICAST_SERVER is not set
-# default:
-# CONFIG_BT_BAP_UNICAST_CLIENT is not set
-# default:
-CONFIG_BT_AUDIO_CODEC_CFG_MAX_DATA_SIZE=19
-# default:
-CONFIG_BT_AUDIO_CODEC_CFG_MAX_METADATA_SIZE=20
-# default:
-CONFIG_BT_BAP_BASS_MAX_SUBGROUPS=1
-# default:
-CONFIG_BT_AUDIO_CODEC_CAP_MAX_DATA_SIZE=19
-# default:
-CONFIG_BT_AUDIO_CODEC_CAP_MAX_METADATA_SIZE=4
-# default:
-# CONFIG_BT_BAP_BROADCAST_SOURCE is not set
-# default:
-# CONFIG_BT_BAP_SCAN_DELEGATOR is not set
-# default:
-# CONFIG_BT_BAP_BROADCAST_ASSISTANT is not set
-# default:
-# CONFIG_BT_BAP_DEBUG_STREAM_DATA is not set
-# default:
-CONFIG_BT_BAP_DEBUG_STREAM_SEQ_NUM=y
-# end of BAP Options
-
-#
-# CAP Options
-#
-# end of CAP Options
-
-#
-# TBS Options
-#
-# default:
-# CONFIG_BT_TBS is not set
-# default:
-# CONFIG_BT_TBS_CLIENT_GTBS is not set
-# default:
-# CONFIG_BT_TBS_CLIENT_TBS is not set
-# end of TBS Options
-
-#
-# CCP Options
-#
-# end of CCP Options
-
-#
-# CSIP Options
-#
-# default:
-# CONFIG_BT_CSIP_SET_MEMBER is not set
-# default:
-# CONFIG_BT_CSIP_SET_COORDINATOR is not set
-# end of CSIP Options
-
-#
-# GMAP Options
-#
-# end of GMAP Options
-
-#
-# MCS Options
-#
-# default:
-# CONFIG_BT_MCC is not set
-# end of MCS Options
-
-#
-# MCTL Options
-#
-# default:
-# CONFIG_BT_MCTL is not set
-# end of MCTL Options
-
-#
-# MICP Options
-#
-# default:
-# CONFIG_BT_MICP_MIC_DEV is not set
-# default:
-# CONFIG_BT_MICP_MIC_CTLR is not set
-# end of MICP Options
-
-#
-# MPL Options
-#
-# default:
-# CONFIG_BT_MPL is not set
-# end of MPL Options
-
-#
-# PACS Options
-#
-# default:
-# CONFIG_BT_PAC_SNK is not set
-# default:
-# CONFIG_BT_PAC_SRC is not set
-# end of PACS Options
-
-#
-# VOCS Options
-#
-# default:
-CONFIG_BT_VOCS_MAX_INSTANCE_COUNT=0
-# default:
-CONFIG_BT_VOCS_CLIENT_MAX_INSTANCE_COUNT=0
-# end of VOCS Options
-
-#
-# VCP Options
-#
-# default:
-# CONFIG_BT_VCP_VOL_REND is not set
-# default:
-# CONFIG_BT_VCP_VOL_CTLR is not set
-# end of VCP Options
-
-#
-# TMAP Options
-#
-# end of TMAP Options
-
-#
-# HAS Options
-#
-# default:
-# CONFIG_BT_HAS_CLIENT is not set
-# end of HAS Options
-
-#
-# PBP Options
-#
-# default:
-# CONFIG_BT_PBP is not set
-# end of PBP Options
-
-#
-# OTS Options
-#
-# default:
-# CONFIG_BT_OTS is not set
-# default:
-# CONFIG_BT_OTS_CLIENT is not set
-# end of OTS Options
-
-# default:
-# CONFIG_BT_AUDIO_NO_LOG is not set
-
-#
-# BLE Audio Lib Debug Log Level
-#
-# default:
-# CONFIG_BT_AUDIO_LOG_LEVEL_NONE is not set
-# default:
-# CONFIG_BT_AUDIO_LOG_LEVEL_ERROR is not set
-# default:
-CONFIG_BT_AUDIO_LOG_LEVEL_WARNING=y
-# default:
-# CONFIG_BT_AUDIO_LOG_LEVEL_INFO is not set
-# default:
-# CONFIG_BT_AUDIO_LOG_LEVEL_DEBUG is not set
-# default:
-# CONFIG_BT_AUDIO_LOG_LEVEL_VERBOSE is not set
-# default:
-CONFIG_BT_AUDIO_LOG_LEVEL=2
-# end of BLE Audio Lib Debug Log Level
-# end of BLE Audio Options
 
 #
 # BLE Profiles
@@ -4060,6 +3857,8 @@ CONFIG_FREERTOS_RUN_TIME_COUNTER_TYPE_U32=y
 # CONFIG_FREERTOS_RUN_TIME_COUNTER_TYPE_U64 is not set
 # default:
 # CONFIG_FREERTOS_USE_APPLICATION_TASK_TAG is not set
+# default:
+# CONFIG_FREERTOS_IDLE_SHOULD_YIELD is not set
 # end of Kernel
 
 #
@@ -4908,14 +4707,6 @@ CONFIG_MBEDTLS_LARGE_KEY_SOFTWARE_MPI=y
 CONFIG_MBEDTLS_MPI_USE_INTERRUPT=y
 # default:
 CONFIG_MBEDTLS_MPI_INTERRUPT_LEVEL=0
-
-#
-# Security hardening
-#
-# default:
-# CONFIG_MBEDTLS_CONSTANT_TIME_PRIME_GEN is not set
-# end of Security hardening
-
 # default:
 CONFIG_MBEDTLS_HARDWARE_AES=y
 # default:

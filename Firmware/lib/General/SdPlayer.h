@@ -79,6 +79,9 @@ typedef struct {
     char error[96];         // Last error (French)
 } SdPlayer_status_t;
 void SdPlayer_getStatus(SdPlayer_status_t *status);   // Any task
+// Clock for pictures in time with the sound: position heard at the DAC (us) at the esp_timer time *at_us. Any task.
+// false: nothing plays.
+bool SdPlayer_clock(int64_t *pos_us, int64_t *at_us);
 bool SdPlayer_isActive(void);                         // µSD mode (or switching to it)
 const char *SdPlayer_stateName(uint8_t state);        // French, upper case
 void SdPlayer_printStatus(void);                      // Console
