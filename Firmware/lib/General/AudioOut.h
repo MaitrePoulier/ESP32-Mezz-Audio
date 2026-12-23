@@ -64,6 +64,8 @@ void AudioOut_printStatus(void);                 // Console: DAC, pins, rate, bu
 // Drift correction: automatic (follows the buffer level), or a fixed APLL offset in ppm (test, +-300)
 void AudioOut_setDrift(bool automatic, float ppm);
 void AudioOut_dmaCheck(uint32_t seconds);     // Console: I2S DMA underflows and late buffers over that time
+// Restart of the I2S when its driver is out of step with the DMA: on by default, off for tests
+void AudioOut_dmaResync(bool on);
 void AudioOut_capture(uint32_t frames);       // Console: prints the next frames sent to the I2S (diagnostic)
 
 typedef struct {

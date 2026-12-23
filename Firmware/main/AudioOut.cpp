@@ -157,12 +157,41 @@ static int32_t *s_cap = nullptr;
 // I2S DMA health (console "audio dma"): buffers sent, buffers sent without new data (the writer was late), time
 // between two buffer interrupts
 static volatile uint32_t s_dma_sent = 0, s_dma_dry = 0, s_dma_gap_min = UINT32_MAX, s_dma_gap_max = 0;
-static IRAM_ATTR bool dma_sent_cb(i2s_chan_handle_t, i2s_event_data_t *, void *)
+// The IDF I2S driver (c5e7775671) does not ask the DMA which buffer it has just sent: it counts the interrupts
+// (dma.link_index). Interrupts merged while they are blocked for longer than a buffer (5.4 ms; flash writes) leave
+// its count behind for good: it then clears and hands out the wrong buffer, in the end the one being played, although
+// the samples written and the DMA itself are right. Lag = buffers between the DMA (descriptor of its last EOF) and the
+// driver's count, 0 when right. The writer task restarts the channel when it is not (dma_resync).
+static int s_dma_ch = -1;                                       // AHB DMA channel of the I2S
+static std::atomic<uint32_t> s_dma_lag{0}, s_dma_lag_events{0}, s_dma_resyncs{0};
+static std::atomic<bool> s_dma_resync_on{true};
+static std::atomic<uint32_t> s_dma_lag_gap{0};                    // Time since the previous interrupt when it appeared
+static IRAM_ATTR void dma_lag_update(const void *claimed, uint32_t gap)
 {
+    if (s_dma_ch < 0) return;
+    // Hardware descriptor: control word, buffer, next
+    const uint32_t *d = (const uint32_t *)AHB_DMA.channel[s_dma_ch].out.out_eof_des_addr.val;
+    uint32_t n = 0;
+    while (n < DMA_DESC_NUM && d != nullptr && (const void *)d[1] != claimed) {
+        d = (const uint32_t *)d[2];
+        n++;
+    }
+    if (d == nullptr || n >= DMA_DESC_NUM) return;   // Not our list
+    const uint32_t lag = (DMA_DESC_NUM - n) % DMA_DESC_NUM;
+    if (lag != s_dma_lag.load(std::memory_order_relaxed)) {
+        s_dma_lag.store(lag, std::memory_order_relaxed);
+        s_dma_lag_gap.store(gap, std::memory_order_relaxed);
+        if (lag != 0) s_dma_lag_events.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+static IRAM_ATTR bool dma_sent_cb(i2s_chan_handle_t, i2s_event_data_t *ev, void *)
+{
+
     static int64_t last = 0;
     const int64_t now = esp_timer_get_time();
     const uint32_t gap = (uint32_t)(now - last);
     last = now;
+    dma_lag_update(ev->dma_buf, gap);
     if (gap < s_dma_gap_min) s_dma_gap_min = gap;
     if (gap > s_dma_gap_max) s_dma_gap_max = gap;
     s_dma_sent = s_dma_sent + 1;
@@ -482,6 +511,46 @@ static void write_i2s(size_t frames)
     s_frames_out += done / (2 * sizeof(int32_t));
 }
 
+// Driver out of step with the DMA (see dma_lag_update): the channel is stopped and started, its count restarts at 0
+// with the DMA. Costs the 44 ms in the DMA buffers, DAC soft-muted.
+static void dma_resync(void)
+{
+    static uint32_t logged = 0, seen = 0, seen_at = 0;
+    const uint32_t lag = s_dma_lag.load(), sent = s_dma_sent;
+    if (lag == 0) { logged = seen = 0; return; }
+    if (lag != seen) { seen = lag; seen_at = sent; }
+    if (sent - seen_at < 3) return;   // One late interrupt catches up by itself: only a lag that stays counts
+    if (lag != logged) {
+        logged = lag;
+        ESP_LOGW(TAG, "Pilote I2S décalé de %" PRIu32 " tampon(s) sur le DMA (%" PRIu32 " us sans interruption)", lag,
+                 s_dma_lag_gap.load());
+    }
+    if (!s_dma_resync_on) return;
+    Dac_mute(true);
+    vTaskDelay(pdMS_TO_TICKS(MUTE_RAMP_MS));
+    if (i2s_channel_disable(s_tx) == ESP_OK) {
+        s_dma_lag = 0;
+        i2s_channel_enable(s_tx);
+        s_dma_resyncs++;
+    }
+    vTaskDelay(pdMS_TO_TICKS(MUTE_RAMP_MS));
+    Dac_mute(false);
+}
+
+// Empties the stream buffer by reading it. Not xStreamBufferReset: it fills the whole buffer with 0xA5 in a critical
+// section (memset under configASSERT in stream_buffer.c), 47 ms for our 4 MB with the interrupts of core 0 blocked. 7
+// I2S interrupts were lost at each flush (track change, stream start) and the driver's buffer count went wrong:
+// loud crackling until the next flushes (found 2026-12-23, see dma_lag_update). Writer task only (the reader).
+static void drain_stream(void)
+{
+    size_t left = xStreamBufferBytesAvailable(s_stream);   // What comes in meanwhile is kept
+    while (left > 0) {
+        const size_t n = xStreamBufferReceive(s_stream, s_in, left < sizeof(s_in) ? left : sizeof(s_in), 0);
+        if (n == 0) break;
+        left -= n;
+    }
+}
+
 static void writer_task(void *)
 {
     bool flowing = false;           // The stream is playing (prebuffered, not flushed, not run dry)
@@ -489,6 +558,7 @@ static void writer_task(void *)
     uint32_t tone_hz = 0;           // Tone being played (kept during its fade-out)
     for (;;) {
         measure_rate();
+        dma_resync();
         drift_update(flowing && s_tone_hz.load() == 0);
         const uint32_t rate = s_requested_rate.load();
         if (rate != s_rate) {
@@ -497,9 +567,9 @@ static void writer_task(void *)
             last[0] = last[1] = 0;
         }
         if (s_flush_requested.exchange(false)) {
-            xStreamBufferReset(s_stream);
-            s_eos = false;
             if (flowing && (last[0] != 0 || last[1] != 0)) write_i2s(make_fade_out(last));
+            drain_stream();
+            s_eos = false;
             last[0] = last[1] = 0;
             flowing = false;
         }
@@ -515,7 +585,7 @@ static void writer_task(void *)
             write_i2s(CHUNK_FRAMES);
             last[0] = last[1] = 0;      // The tone ends at zero by itself
             if (tone_req == 0 && gain == 0) tone_hz = 0;
-            xStreamBufferReset(s_stream);
+            drain_stream();
             continue;
         }
 
@@ -620,6 +690,10 @@ esp_err_t AudioOut_init(void)
     if (err != ESP_OK) goto fail;
     read_mclk();
     apll_capture();
+    for (int i = 0; i < GDMA_LL_AHB_PAIRS_PER_GROUP; i++) {
+        const uint32_t p = AHB_DMA.channel[i].out.out_peri_sel.peri_out_sel_chn;
+        if (p >= SOC_GDMA_TRIG_PERIPH_I2S0CH0 && p <= SOC_GDMA_TRIG_PERIPH_I2S0CH3) s_dma_ch = i;
+    }
 
     if (xTaskCreatePinnedToCore(writer_task, "audio_out", TASK_STACK, nullptr, TASK_PRIORITY, &s_writer, 0) != pdPASS) {
         err = ESP_ERR_NO_MEM;
@@ -877,13 +951,11 @@ uint32_t AudioOut_visRead(float *dst, size_t n)
 
 // Console "audio capture": records the next frames written to the I2S (after the volume) and prints them in hex,
 // left then right, 8 hex digits per sample, 8 frames per line, between "CAPTURE <frames>" and "FIN CAPTURE"
+void AudioOut_dmaResync(bool on) { s_dma_resync_on = on; }
+
 void AudioOut_dmaCheck(uint32_t seconds)
 {
-    int ch = -1;
-    for (int i = 0; i < GDMA_LL_AHB_PAIRS_PER_GROUP; i++) {
-        const uint32_t p = AHB_DMA.channel[i].out.out_peri_sel.peri_out_sel_chn;
-        if (p >= SOC_GDMA_TRIG_PERIPH_I2S0CH0 && p <= SOC_GDMA_TRIG_PERIPH_I2S0CH3) ch = i;
-    }
+    const int ch = s_dma_ch;
     if (ch < 0) { printf("Canal DMA de l'I2S introuvable\n"); return; }
     uint32_t udf = 0, ovf = 0, err = 0;
     const uint32_t mask = GDMA_LL_EVENT_TX_FIFO_UDF | GDMA_LL_EVENT_TX_FIFO_OVF | GDMA_LL_EVENT_TX_DESC_ERROR;
@@ -902,6 +974,8 @@ void AudioOut_dmaCheck(uint32_t seconds)
         ovf += (st & GDMA_LL_EVENT_TX_FIFO_OVF) != 0;
         err += (st & GDMA_LL_EVENT_TX_DESC_ERROR) != 0;
     }
+    printf("Décalage pilote / DMA : %" PRIu32 " tampon(s), %" PRIu32 " apparition(s), %" PRIu32 " resynchronisation(s)%s\n",
+           s_dma_lag.load(), s_dma_lag_events.load(), s_dma_resyncs.load(), s_dma_resync_on ? "" : " (coupée)");
     printf("DMA I2S (canal %d, %" PRIu32 " s) : %" PRIu32 " tampons, %" PRIu32 " sans données, écart %" PRIu32 " à %" PRIu32
            " us, FIFO vide %" PRIu32 ", FIFO pleine %" PRIu32 ", erreurs %" PRIu32 "\n", ch, seconds, s_dma_sent, s_dma_dry,
            s_dma_gap_min, s_dma_gap_max, udf, ovf, err);

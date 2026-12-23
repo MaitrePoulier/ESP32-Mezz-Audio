@@ -8,6 +8,8 @@
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
+#include "esp_rom_crc.h"
+#include <fcntl.h>
 #include <stdlib.h>
 #include <stdarg.h>
 #include <math.h>
@@ -559,10 +561,117 @@ static int sd_format(int argc, char **argv) {
     return err == ESP_OK ? 0 : 1;
 }
 
+static void music_path(char *dst, size_t size, const char *arg);
+
+// CRC-32 (zlib) of each MB of a file or of the files of a folder, to compare the card with the originals. Read only.
+static bool sum_file(const char *path, const char *name, uint8_t *buf, size_t size) {
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0) { printf("SUM %s : ouverture impossible\n", name); return false; }
+    printf("SUM %s", name);
+    uint32_t crc = 0;
+    uint64_t total = 0;
+    int n;
+    while ((n = read(fd, buf, size)) > 0) {
+        crc = esp_rom_crc32_le(crc, buf, n);
+        total += n;
+        if (total % (1024 * 1024) == 0) { printf(" %08" PRIx32, crc); crc = 0; }
+    }
+    if (total % (1024 * 1024) != 0) printf(" %08" PRIx32, crc);
+    printf(" = %" PRIu64 "%s\n", total, n < 0 ? " ERREUR DE LECTURE" : "");
+    close(fd);
+    return n == 0;
+}
+
+static int sd_sum(int argc, char **argv) {
+    static constexpr size_t SIZE = 64 * 1024;   // Divides 1 MB
+    char path[SD_PLAYER_PATH_MAX];
+    music_path(path, sizeof(path), argv[1]);
+    uint8_t *buf = (uint8_t *)heap_caps_aligned_alloc(64, SIZE, MALLOC_CAP_SPIRAM);
+    if (buf == nullptr) return 1;
+    bool ok = true;
+    DIR *d = opendir(path);
+    if (d == nullptr) {
+        ok = sum_file(path, path, buf, SIZE);
+    } else {
+        char *file = (char *)malloc(SD_PLAYER_PATH_MAX + 260);
+        while (const dirent *e = file ? readdir(d) : nullptr) {
+            if (e->d_type == DT_DIR) continue;
+            snprintf(file, SD_PLAYER_PATH_MAX + 260, "%s/%s", path, e->d_name);
+            ok = sum_file(file, e->d_name, buf, SIZE) && ok;
+        }
+        free(file);
+        closedir(d);
+    }
+    heap_caps_free(buf);
+    printf("FIN SUM\n");
+    return ok ? 0 : 1;
+}
+
+// CRC-32 of the first 4 KB of each MB of every file under a folder ("0" when they are all zeros: data never written).
+// Read only, about 1000 times less to read than 'sum': finds the damaged files of a whole card.
+static void sample_dir(const char *dir, uint8_t *buf, size_t size) {
+    DIR *d = opendir(dir);
+    char *path = (char *)malloc(SD_PLAYER_PATH_MAX + 260);
+    while (const dirent *e = d && path ? readdir(d) : nullptr) {
+        snprintf(path, SD_PLAYER_PATH_MAX + 260, "%s/%s", dir, e->d_name);
+        if (e->d_type == DT_DIR) {
+            sample_dir(path, buf, size);
+            continue;
+        }
+        const int fd = open(path, O_RDONLY);
+        if (fd < 0) { printf("SMP %s | ouverture impossible\n", path); continue; }
+        printf("SMP %s |", path);
+        const off_t len = lseek(fd, 0, SEEK_END);
+        for (off_t o = 0; o < len; o += 1024 * 1024) {
+            lseek(fd, o, SEEK_SET);
+            const int n = read(fd, buf, size);
+            bool zero = true;
+            for (int i = 0; i < n && zero; i++) zero = buf[i] == 0;
+            if (n <= 0) printf(" E");
+            else if (zero) printf(" 0");
+            else printf(" %08" PRIx32, esp_rom_crc32_le(0, buf, n));
+        }
+        printf(" = %ld\n", (long)len);
+        close(fd);
+    }
+    free(path);
+    if (d) closedir(d);
+}
+
+static int sd_sample(int argc, char **argv) {
+    char path[SD_PLAYER_PATH_MAX];
+    music_path(path, sizeof(path), argc > 1 ? argv[1] : "");
+    uint8_t *buf = (uint8_t *)heap_caps_aligned_alloc(64, 4096, MALLOC_CAP_SPIRAM);
+    if (buf == nullptr) return 1;
+    sample_dir(path, buf, 4096);
+    heap_caps_free(buf);
+    printf("FIN SONDAGE\n");
+    return 0;
+}
+
+static int sd_dump(int argc, char **argv) {
+    char path[SD_PLAYER_PATH_MAX];
+    music_path(path, sizeof(path), argv[1]);
+    FILE *f = fopen(path, "rb");
+    if (f == nullptr) { printf("Impossible d'ouvrir %s\n", path); return 1; }
+    fseek(f, strtol(argv[2], nullptr, 0), SEEK_SET);
+    uint8_t b[32];
+    size_t n;
+    for (int i = 0; i < 16 && (n = fread(b, 1, sizeof(b), f)) > 0; i++) {
+        for (size_t k = 0; k < n; k++) printf("%02x", b[k]);
+        printf("\n");
+    }
+    fclose(f);
+    return 0;
+}
+
 static const subcmd_t sd_subs[] = {
     {"info", "", 0, 0, &sd_info, "Card and FAT details."},
     {"ls", "", 0, 0, &sd_ls, "Files with their size."},
     {"cat", "<file> [lines]", 1, 2, &sd_cat, "Print a file, or only its first lines."},
+    {"sum", "<file|folder>", 1, 1, &sd_sum, "CRC-32 of each MB, to compare with the originals."},
+    {"sample", "[folder]", 0, 1, &sd_sample, "CRC-32 of 4 KB in each MB, with the sub-folders (0: only zeros)."},
+    {"dump", "<file> <offset>", 2, 2, &sd_dump, "512 bytes of a file in hexadecimal."},
     {"mount", "", 0, 0, &sd_mount, "Mount the card."},
     {"unmount", "", 0, 0, &sd_unmount, "Unmount the card so that it can be removed."},
     {"test", "", 0, 0, &sd_test, "Write then read 4 MB and print the speeds."},
@@ -954,7 +1063,16 @@ static int audio_dma(int argc, char **argv) {
     return 0;
 }
 
+static int audio_resync(int argc, char **argv) {
+    const bool on = strcmp(argv[1], "on") == 0;
+    if (!on && strcmp(argv[1], "off") != 0) return USAGE_ERROR;
+    AudioOut_dmaResync(on);
+    printf("Resynchronisation I2S : %s\n", on ? "automatique" : "coupée (test)");
+    return 0;
+}
+
 static const subcmd_t audio_subs[] = {
+    {"resync", "on|off", 1, 1, &audio_resync, "Restart of the I2S when its driver loses the DMA (off: tests only)."},
     {"dma", "[s]", 0, 1, &audio_dma, "I2S DMA underflows, late buffers and interrupt gaps over that time (default 5 s)."},
     {"status", "", 0, 0, &audio_status, "Audio output (DAC, I2S pins, rate, buffer, counters) and Bluetooth A2DP."},
     {"tone", "[Hz]", 0, 1, &audio_tone,
