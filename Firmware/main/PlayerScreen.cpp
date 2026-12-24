@@ -9,6 +9,7 @@
 // - Spectrum: 24 bands (log, 20 Hz..20 kHz) of what is sent to the DAC, FFT of 4096 points
 //   (Hann) computed here on core 1, 25 times a second while the screen is shown. The volume is compensated, so that
 //   the bars show the music and not the volume setting. Solid bars only (gradients cost too much to render).
+//   Touched: it takes the whole screen; touched again: back to its place (user, 2026-12-23).
 // Texts every 200 ms and only when they change.
 
 #include "PlayerScreen.h"
@@ -39,7 +40,6 @@ static constexpr float DB_MIN = -66.0f;                // Bottom of the bars
 static constexpr float FALL_DB = 2.0f;                 // Per frame: 50 dB/s
 static constexpr float PEAK_FALL_DB = 1.0f;
 static constexpr uint32_t PEAK_HOLD = 15;              // Frames (0.6 s)
-static constexpr int32_t SPEC_H = 112;                 // Bar area height
 
 static lv_obj_t *s_scr = NULL;
 static lv_obj_t *s_time, *s_state, *s_peer, *s_signal_bars[4];
@@ -56,11 +56,15 @@ static uint32_t s_cover_gen = 0;
 
 // Spectrum
 static float *s_re, *s_im, *s_win, *s_cos, *s_sin;     // PSRAM
+static lv_obj_t *s_spec_card;
 static lv_obj_t *s_spec;                               // Canvas showing s_pix
+static bool s_spec_full = false;                       // Whole screen
 static uint16_t *s_pix;                                // RGB565 image of the bars (PSRAM)
 static int32_t s_pix_stride;                           // In pixels
 static lv_draw_buf_t s_spec_buf;
-static constexpr int32_t SPEC_W = 744, BAR_GAP = 6;
+static constexpr int32_t SPEC_W_MAX = 776, SPEC_H_MAX = 436;   // Whole screen (card padding 12, marks 20)
+static int32_t s_spec_w = 744, s_spec_h = 112;         // Bar area
+static constexpr int32_t BAR_GAP = 6;
 static int32_t s_bar_h[BANDS], s_cap_h[BANDS];         // Heights drawn (cap: -1 hidden)
 static int32_t s_bar_x0;
 static float s_level[BANDS], s_peak[BANDS];
@@ -219,8 +223,8 @@ static void spectrum_compute(float db[BANDS], float offset_db)
 static int32_t db_to_h(float db)
 {
     if (db <= DB_MIN) return 0;
-    if (db >= 0) return SPEC_H;
-    return (int32_t)lroundf((db - DB_MIN) / -DB_MIN * SPEC_H);
+    if (db >= 0) return s_spec_h;
+    return (int32_t)lroundf((db - DB_MIN) / -DB_MIN * s_spec_h);
 }
 
 // The 24 bars and their peak caps are painted into an RGB565 image of our own (PSRAM, only the bands that changed),
@@ -228,20 +232,23 @@ static int32_t db_to_h(float db)
 // one LVGL object per bar and cap (8 FPS, 90 ms a frame: one invalid area per moving bar), then the 48 rectangles
 // drawn with lv_draw_rect in one object (12 FPS, 50..70 ms a frame, core 1 at 98 %; 4 ms without the rectangles):
 // the touch was then read every 40..180 ms and short taps were lost.
-static void spectrum_paint_band(int b)
+static int32_t cap_top(int b)
+{
+    if (s_cap_h[b] < 0) return -100;   // Hidden
+    const int32_t y = s_spec_h - s_cap_h[b] - 3;
+    return y < 0 ? 0 : y;
+}
+
+// Rows y0..y1-1 of one band
+static void spectrum_paint_band(int b, int32_t y0, int32_t y1)
 {
     const uint16_t bg = lv_color_to_u16(lv_color_hex(UI_COLOR_CARD));
     const uint16_t bar = lv_color_to_u16(lv_color_hex(UI_COLOR_ACCENT));
     const uint16_t cap = lv_color_to_u16(lv_color_hex(UI_COLOR_TEXT));
-    const int32_t bar_top = SPEC_H - s_bar_h[b];
-    int32_t cap_top = -100;   // Hidden
-    if (s_cap_h[b] >= 0) {
-        cap_top = SPEC_H - s_cap_h[b] - 3;
-        if (cap_top < 0) cap_top = 0;
-    }
-    uint16_t *col = s_pix + s_bar_x0 + b * (s_bar_w + BAR_GAP);
-    for (int32_t y = 0; y < SPEC_H; y++, col += s_pix_stride) {
-        const uint16_t c = (y >= cap_top && y < cap_top + 3) ? cap : y >= bar_top ? bar : bg;
+    const int32_t bar_top = s_spec_h - s_bar_h[b], cap_y = cap_top(b);
+    uint16_t *col = s_pix + y0 * s_pix_stride + s_bar_x0 + b * (s_bar_w + BAR_GAP);
+    for (int32_t y = y0; y < y1; y++, col += s_pix_stride) {
+        const uint16_t c = (y >= cap_y && y < cap_y + 3) ? cap : y >= bar_top ? bar : bg;
         for (int32_t x = 0; x < s_bar_w; x++) col[x] = c;
     }
 }
@@ -252,7 +259,7 @@ static void spectrum_update(const AudioOut_stats_t &out)
     const float offset = (!out.tone && out.volume > 0) ? -out.volume_db : 0.0f;
     float db[BANDS];
     spectrum_compute(db, offset);
-    bool changed = false;
+    int32_t top = s_spec_h, bottom = 0;   // Rows that changed, all bands
     for (int b = 0; b < BANDS; b++) {
         s_level[b] = fmaxf(db[b], s_level[b] - FALL_DB);
         if (s_level[b] < DB_MIN) s_level[b] = DB_MIN;
@@ -267,51 +274,102 @@ static void spectrum_update(const AudioOut_stats_t &out)
         const int32_t h = db_to_h(s_level[b]);
         const int32_t cap = s_peak[b] > DB_MIN ? db_to_h(s_peak[b]) : -1;
         if (h != s_bar_h[b] || cap != s_cap_h[b]) {
+            // From the highest to the lowest edge that moved: the rest of the band keeps its colour
+            int32_t y0 = s_spec_h, y1 = 0;
+            const auto edges = [&]() {
+                const int32_t bar_y = s_spec_h - s_bar_h[b], cap_y = cap_top(b);
+                y0 = LV_MIN(y0, bar_y);
+                y1 = LV_MAX(y1, bar_y);
+                if (cap_y >= 0) {
+                    y0 = LV_MIN(y0, cap_y);
+                    y1 = LV_MAX(y1, cap_y + 3);
+                }
+            };
+            edges();
             s_bar_h[b] = h;
             s_cap_h[b] = cap;
-            spectrum_paint_band(b);
-            changed = true;
+            edges();
+            y1 = LV_MIN(y1, s_spec_h);
+            spectrum_paint_band(b, y0, y1);
+            top = LV_MIN(top, y0);
+            bottom = LV_MAX(bottom, y1);
         }
     }
-    if (changed) lv_obj_invalidate(s_spec);   // One area a frame
+    if (top < bottom) {   // One area a frame, only the rows that changed
+        lv_area_t a;
+        lv_obj_get_coords(s_spec, &a);
+        a.y2 = a.y1 + bottom - 1;
+        a.y1 += top;
+        lv_obj_invalidate_area(s_spec, &a);
+    }
 }
 
-static void spectrum_create(lv_obj_t *parent)
+// Frequency marks under the bars (positions for 44.1 / 48 kHz)
+static const struct {
+    float f;
+    const char *text;
+} s_marks[] = {{20, "20"}, {50, "50"}, {100, "100"}, {200, "200"}, {500, "500"}, {1000, "1 k"},
+               {2000, "2 k"}, {5000, "5 k"}, {20000, "20 k"}};
+static constexpr int MARKS = sizeof(s_marks) / sizeof(s_marks[0]);
+static lv_obj_t *s_mark_labels[MARKS];
+
+// In its place under the buttons, or over the whole screen (the card is the last child: above everything else)
+static void spectrum_layout(bool full)
 {
-    lv_obj_t *card = ui_card(parent, 16, 312, 768, 156);
-    static constexpr int32_t W = SPEC_W, GAP = BAR_GAP;
-    s_bar_w = (W - (BANDS - 1) * GAP) / BANDS;
-    const int32_t x0 = (W - (BANDS * s_bar_w + (BANDS - 1) * GAP)) / 2;
-    s_bar_x0 = x0;
-    for (int b = 0; b < BANDS; b++) s_cap_h[b] = -1;
-    const uint32_t stride = lv_draw_buf_width_to_stride(W, LV_COLOR_FORMAT_RGB565);
-    const uint32_t size = stride * SPEC_H;
-    s_pix = (uint16_t *)heap_caps_aligned_alloc(LV_DRAW_BUF_ALIGN, size, MALLOC_CAP_SPIRAM);
-    if (s_pix != NULL) {
+    s_spec_full = full;
+    s_spec_w = full ? SPEC_W_MAX : 744;
+    s_spec_h = full ? SPEC_H_MAX : 112;
+    lv_obj_set_pos(s_spec_card, full ? 0 : 16, full ? 0 : 312);
+    lv_obj_set_size(s_spec_card, full ? 800 : 768, full ? 480 : 156);
+    lv_obj_set_style_radius(s_spec_card, full ? 0 : 10, LV_PART_MAIN);
+    s_bar_w = (s_spec_w - (BANDS - 1) * BAR_GAP) / BANDS;
+    s_bar_x0 = (s_spec_w - (BANDS * s_bar_w + (BANDS - 1) * BAR_GAP)) / 2;
+    if (s_spec != NULL) {
+        const uint32_t stride = lv_draw_buf_width_to_stride(s_spec_w, LV_COLOR_FORMAT_RGB565);
+        const uint32_t size = stride * s_spec_h;
         s_pix_stride = (int32_t)(stride / 2);
         const uint16_t bg = lv_color_to_u16(lv_color_hex(UI_COLOR_CARD));
         for (uint32_t i = 0; i < size / 2; i++) s_pix[i] = bg;
-        lv_draw_buf_init(&s_spec_buf, W, SPEC_H, LV_COLOR_FORMAT_RGB565, stride, s_pix, size);
-        s_spec = lv_canvas_create(card);
+        for (int b = 0; b < BANDS; b++) {   // Same levels at the new height
+            s_bar_h[b] = db_to_h(s_level[b]);
+            s_cap_h[b] = s_peak[b] > DB_MIN ? db_to_h(s_peak[b]) : -1;
+            spectrum_paint_band(b, 0, s_spec_h);
+        }
+        lv_draw_buf_init(&s_spec_buf, s_spec_w, s_spec_h, LV_COLOR_FORMAT_RGB565, stride, s_pix, size);
         lv_canvas_set_draw_buf(s_spec, &s_spec_buf);
+        lv_obj_invalidate(s_spec);
+    }
+    for (int i = 0; i < MARKS; i++) {
+        const float pos = logf(s_marks[i].f / F_LOW) / logf(F_HIGH / F_LOW);   // 0..1 along the bands
+        const int32_t x = s_bar_x0 + (int32_t)(pos * BANDS * (s_bar_w + BAR_GAP)) - 30;
+        lv_obj_set_pos(s_mark_labels[i], LV_CLAMP(0, x, s_spec_w - 60), s_spec_h + 2);
+    }
+    s_tick = 0;   // Texts, not updated under the full-screen spectrum: right away
+}
+
+static void spectrum_click_cb(lv_event_t *) { spectrum_layout(!s_spec_full); }
+
+static void spectrum_create(lv_obj_t *parent)
+{
+    s_spec_card = ui_card(parent, 16, 312, 768, 156);
+    lv_obj_set_clickable(s_spec_card, true);
+    lv_obj_set_gesture_bubble(s_spec_card, true);   // A swipe on it still changes the screen
+    lv_obj_add_event_cb(s_spec_card, spectrum_click_cb, LV_EVENT_CLICKED, NULL);
+    // One image, large enough for the whole screen
+    const uint32_t size = lv_draw_buf_width_to_stride(SPEC_W_MAX, LV_COLOR_FORMAT_RGB565) * SPEC_H_MAX;
+    s_pix = (uint16_t *)heap_caps_aligned_alloc(LV_DRAW_BUF_ALIGN, size, MALLOC_CAP_SPIRAM);
+    if (s_pix != NULL) {
+        s_spec = lv_canvas_create(s_spec_card);
         lv_obj_set_pos(s_spec, 0, 0);
         lv_obj_set_clickable(s_spec, false);
     }
-    // Frequency marks under the bars (positions for 44.1 / 48 kHz)
-    static const struct {
-        float f;
-        const char *text;
-    } marks[] = {{20, "20"}, {50, "50"}, {100, "100"}, {200, "200"}, {500, "500"}, {1000, "1 k"},
-                 {2000, "2 k"}, {5000, "5 k"}, {20000, "20 k"}};
-    for (const auto &m : marks) {
-        const float pos = logf(m.f / F_LOW) / logf(F_HIGH / F_LOW);   // 0..1 along the bands
-        int32_t x = x0 + (int32_t)(pos * BANDS * (s_bar_w + GAP)) - 30;
-        x = x < 0 ? 0 : x > W - 60 ? W - 60 : x;
-        lv_obj_t *l = ui_label(card, &ui_font_Small, UI_COLOR_DIM, m.text);
+    for (int i = 0; i < MARKS; i++) {
+        lv_obj_t *l = ui_label(s_spec_card, &ui_font_Small, UI_COLOR_DIM, s_marks[i].text);
         lv_obj_set_width(l, 60);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-        lv_obj_set_pos(l, x, SPEC_H + 2);
+        s_mark_labels[i] = l;
     }
+    spectrum_layout(false);
 }
 
 // ============================================================================
@@ -651,6 +709,7 @@ static void timer_cb(lv_timer_t *)
     AudioOut_stats_t out;
     AudioOut_getStats(&out);
     if (s_re != NULL && s_pix != NULL) spectrum_update(out);
+    if (s_spec_full) return;   // The texts are hidden
     if (s_tick++ % TEXT_EVERY != 0) return;
     if (WebRadio_source() == AUDIO_SOURCE_SD || SdPlayer_isActive()) {
         // µSD: cover from the FLAC file or the folder (CoverArt)
@@ -782,8 +841,8 @@ static void create(void)
     s_quality = ui_quality_create(s_scr);
     lv_obj_set_pos(s_quality, 784 - UI_QUALITY_W, CY + 4 + (medium_h - UI_QUALITY_H) / 2);
 
+    spectrum_init();   // Levels first: spectrum_create paints them
     spectrum_create(s_scr);
-    spectrum_init();
 
     lv_timer_create(timer_cb, SPECTRUM_MS, NULL);
 }
